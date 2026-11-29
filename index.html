@@ -1,0 +1,1531 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>EndoLab</title>
+<meta name="description" content="EndoLab: simulador educativo de urgencias endocrinas con monitor multiparamétrico, laboratorio y exploración interactiva.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: clinical sim workstation. Case list on the left, bedside (patient + live monitor) in the centre, decision rail on the right. */
+:root{
+  --bg:#F3F4F6; --surface:#FFFFFF; --sunk:#F1F3F6; --ink:#141820; --muted:#5F6B7A; --faint:#8A95A3; --line:#E2E6EC;
+  --accent:#D7263D; --accent-ink:#FFFFFF; --accent-soft:#FCE8EB;
+  --good:#13804B; --good-soft:#E2F4EA; --warn:#A86200; --warn-soft:#FDF0D9; --bad:#D7263D; --bad-soft:#FCE8EB; --info:#2F5FD0; --info-soft:#E6EDFC;
+  --bed:#E4E8ED; --bed-line:#C5CCD6; --sheet:#F9FAFC; --gown:#9DB8C9; --floor:#ECEEF1; --pillow:#FFFFFF;
+  --ecg-grid:#F2C4CB; --ecg-grid2:#FAE6E9; --ecg-ink:#1B1F27; --ecg-paper:#FFF9FA;
+  --mon-bg:#0E1A20; --mon-panel:#12232B; --mon-line:#21343C; --mon-dim:#7E97A1; --m-ecg:#3EE08F; --m-spo2:#4CC9F0; --m-pa:#F7B955; --m-fr:#E6EEF2; --m-temp:#F2C7A0; --m-glu:#B99CFF;
+  --f-ui:"Figtree","Segoe UI",system-ui,-apple-system,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --r:14px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1015; --surface:#151A21; --sunk:#1B212A; --ink:#E7EBF0; --muted:#9AA6B5; --faint:#6F7B8A; --line:#262D38;
+  --accent:#FF4D63; --accent-ink:#FFFFFF; --accent-soft:#3A151C;
+  --good:#46D08A; --good-soft:#133222; --warn:#F2B04A; --warn-soft:#3A2A10; --bad:#FF5D6E; --bad-soft:#3A151C; --info:#7CA2FF; --info-soft:#1A2747;
+  --bed:#222935; --bed-line:#34404F; --sheet:#2B3442; --gown:#4E6B80; --floor:#12161C; --pillow:#3A4454;
+  --ecg-grid:#5A2A33; --ecg-grid2:#2C191E; --ecg-ink:#F0F2F5; --ecg-paper:#1A1316; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1015; --surface:#151A21; --sunk:#1B212A; --ink:#E7EBF0; --muted:#9AA6B5; --faint:#6F7B8A; --line:#262D38;
+  --accent:#FF4D63; --accent-ink:#FFFFFF; --accent-soft:#3A151C;
+  --good:#46D08A; --good-soft:#133222; --warn:#F2B04A; --warn-soft:#3A2A10; --bad:#FF5D6E; --bad-soft:#3A151C; --info:#7CA2FF; --info-soft:#1A2747;
+  --bed:#222935; --bed-line:#34404F; --sheet:#2B3442; --gown:#4E6B80; --floor:#12161C; --pillow:#3A4454;
+  --ecg-grid:#5A2A33; --ecg-grid2:#2C191E; --ecg-ink:#F0F2F5; --ecg-paper:#1A1316; color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--f-ui);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--surface)}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{text-wrap:balance;letter-spacing:-.015em}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--f-mono)}
+.eyebrow{font:600 .72rem/1.2 var(--f-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+svg{flex:none}
+.ico{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* header */
+.hdr{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--surface);border-bottom:1px solid var(--line)}
+.hdr-in{display:flex;align-items:center;gap:16px;height:62px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{display:flex;align-items:center;gap:9px;font:800 1.35rem/1 var(--f-ui);letter-spacing:-.03em;color:var(--ink);text-decoration:none}
+.brand svg{width:28px;height:28px;color:var(--accent)}
+.brand small{font:500 .78rem var(--f-ui);color:var(--muted);letter-spacing:0;padding-left:14px;margin-left:6px;border-left:1px solid var(--line)}
+.hdr .sp{flex:1}
+.seg{display:inline-flex;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:7px;padding:6px 12px;font-weight:600;font-size:.88rem;color:var(--muted);display:inline-flex;align-items:center;gap:7px}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.iconbtn{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:inline-grid;place-items:center;color:var(--ink)}
+.iconbtn:hover{border-color:var(--faint)}
+.themesel{border:0;background:transparent;font-weight:600;font-size:.88rem;padding:6px 4px}
+
+/* app shell */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:calc(100vh - 62px)}
+.cases{border-right:1px solid var(--line);background:var(--surface);padding:22px 0 20px;position:sticky;top:calc(62px + env(safe-area-inset-top,0px));height:calc(100vh - 62px - env(safe-area-inset-top,0px));overflow-y:auto}
+.cases-h{padding:0 18px 0 max(18px,env(safe-area-inset-left,0px))}
+.cases-h .row{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.cases-h h2{font-size:1.15rem;font-weight:700}
+.count{font:500 .78rem var(--f-mono);border:1px solid var(--line);border-radius:6px;padding:1px 7px;color:var(--muted)}
+.filter{margin:14px 0 10px;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;font-size:.9rem}
+.caselist{list-style:none;margin:0;padding:0 8px 0 max(8px,env(safe-area-inset-left,0px));display:grid;gap:2px}
+.caselist button{width:100%;display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;text-align:left;border:0;background:transparent;border-radius:10px;padding:10px 10px;color:var(--ink);font-size:.9rem;line-height:1.3}
+.caselist button:hover{background:var(--sunk)}
+.caselist .n{font:500 .78rem var(--f-mono);color:var(--faint)}
+.caselist button[aria-current="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.caselist button[aria-current="true"] .n{color:var(--accent)}
+.caselist .dot{width:6px;height:6px;border-radius:50%}
+.caselist .best{font:600 .7rem var(--f-mono);padding:2px 6px;border-radius:5px;background:var(--good-soft);color:var(--good)}
+.caselist .best.mid{background:var(--warn-soft);color:var(--warn)}
+.caselist .best.low{background:var(--bad-soft);color:var(--bad)}
+.rndbtn{width:100%;margin:-2px 0 12px;justify-content:center}
+.sndbtn{border:1px solid var(--mon-line);background:transparent;color:var(--mon-dim);border-radius:6px;padding:2px 7px;margin-left:8px;font:600 .62rem var(--f-ui);letter-spacing:.08em;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.sndbtn[aria-pressed="true"]{color:var(--m-ecg);border-color:var(--m-ecg)}
+.trendar{font:600 .74rem var(--f-mono);margin-left:6px;color:var(--muted)}
+.crit-t{font:500 .78rem var(--f-mono)}
+.caselist button[aria-current="true"] .dot{background:var(--accent)}
+.caselist .dot.done{background:var(--good)}
+
+.main{min-width:0;padding-block:26px 30px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+@media (min-width:900px){.main{padding-left:32px;padding-right:max(28px,env(safe-area-inset-right,0px))}}
+.mpick{display:none;margin-bottom:16px}
+.mpick select{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;font-weight:600}
+
+.casehead{display:flex;flex-wrap:wrap;gap:16px 24px;justify-content:space-between;align-items:flex-end;margin-bottom:22px}
+.casehead h1{font-size:clamp(1.7rem,3.2vw,2.35rem);font-weight:700;margin:10px 0 8px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;color:var(--muted);font-size:1rem}
+.meta .sep{color:var(--faint)}
+.status{font:600 .78rem var(--f-ui);padding:3px 9px;border-radius:6px;background:var(--sunk);color:var(--muted)}
+.status.tx{background:var(--info-soft);color:var(--info)}
+.status.ok{background:var(--good-soft);color:var(--good)}
+.status.bad{background:var(--bad-soft);color:var(--bad)}
+.clock{display:flex;align-items:center;gap:8px}
+.clock .time{display:flex;align-items:center;gap:7px;font:600 1.1rem var(--f-mono);font-variant-numeric:tabular-nums;padding:0 6px}
+.clock .time small{font:500 .72rem var(--f-ui);color:var(--muted)}
+.clock select{border:1px solid var(--line);background:var(--surface);border-radius:10px;height:36px;padding:0 8px;font-size:.85rem;font-weight:600}
+.playbtn.idle{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+/* stage */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-areas:"top rail" "rest rail";grid-template-rows:auto 1fr;gap:20px}
+.top{grid-area:top;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:20px;min-width:0}
+.rest{grid-area:rest;display:grid;gap:20px;align-self:start;min-width:0}
+.rail{grid-area:rail;display:grid;gap:16px;align-content:start;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+
+/* patient */
+.pat{display:flex;flex-direction:column;overflow:hidden}
+.pat-h{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 0}
+.perf{font:600 .74rem var(--f-ui);padding:4px 9px;border-radius:7px;background:var(--good-soft);color:var(--good)}
+.perf.low{background:var(--bad-soft);color:var(--bad)}
+.figure{position:relative;flex:1;min-height:250px;display:grid;place-items:center;padding:4px 10px;background:
+  linear-gradient(var(--floor) 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,var(--floor) 1px,transparent 1px) 0 0/28px 28px}
+.figure svg{width:100%;max-width:440px;height:auto}
+.hot{cursor:pointer}
+.hot circle.ring{fill:none;stroke:var(--accent);stroke-width:1.5;opacity:.0;transform-box:fill-box;transform-origin:center;animation:ping 2.4s ease-out infinite}
+.hot circle.core{fill:var(--accent);opacity:.85}
+.hot:hover circle.core,.hot.sel circle.core{opacity:1;r:6.5px}
+@keyframes ping{0%{opacity:.7;transform:scale(.6)}80%,100%{opacity:0;transform:scale(2.2)}}
+.torso{transform-box:fill-box;transform-origin:50% 50%;animation:breathe var(--bt,3s) ease-in-out infinite}
+@keyframes breathe{50%{transform:scaleY(var(--ba,1.04))}}
+.exam-out{margin:0 16px 12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.88rem;background:var(--sunk);min-height:46px}
+.exam-out b{font-weight:700}
+.exam-bar{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line)}
+.exam-bar button{border:0;border-right:1px solid var(--line);background:transparent;padding:12px 4px;font-size:.84rem;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px}
+.exam-bar button:last-child{border-right:0}
+.exam-bar button:hover,.exam-bar button[aria-pressed="true"]{color:var(--ink);background:var(--sunk)}
+
+/* monitor (single dark look on purpose) */
+.mon{container-type:inline-size;background:var(--mon-bg);color:var(--m-fr);border-radius:var(--r);padding:16px 20px 12px;display:flex;flex-direction:column;gap:6px;min-width:0;border:1px solid var(--mon-line)}
+.mon-h{display:flex;justify-content:space-between;font:600 .68rem var(--f-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--mon-dim)}
+.live{color:var(--m-fr);display:flex;align-items:center;gap:7px}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--m-ecg);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+.lead{display:flex;justify-content:space-between;font:500 .72rem var(--f-ui);color:var(--m-ecg);margin-top:8px}
+.lead span:last-child{color:var(--mon-dim)}
+.wave{width:100%;display:block;background:
+  linear-gradient(var(--mon-line) 1px,transparent 1px) 0 0/100% 20px,linear-gradient(90deg,var(--mon-line) 1px,transparent 1px) 0 0/20px 100%;border-radius:4px;opacity:1}
+#ecgC{height:104px}
+#plC{height:40px;background:none}
+.vitals{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,.85fr) minmax(0,1.3fr);gap:4px 12px;padding:6px 0 4px;border-bottom:1px solid var(--mon-line)}
+.vitals.small{border-bottom:0;padding-top:8px}
+.vt{min-width:0}
+.vt .lb{font:500 .7rem var(--f-ui);color:var(--mon-dim)}
+.vt .lb small{font-size:.62rem;margin-left:3px}
+.vt .vl{font:300 clamp(1.6rem,10cqi,3.1rem)/1.05 var(--f-ui);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.vitals.small .vt .vl{font-size:clamp(1.2rem,5.5cqi,1.7rem);font-weight:400}
+.vt .sub{font:500 .66rem var(--f-ui);color:var(--m-pa)}
+.mon-f{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--mon-line);padding-top:8px;font:500 .68rem var(--f-ui);color:var(--m-fr)}
+.mon-f span:last-child{color:var(--mon-dim)}
+.alarm{animation:alarm 1s steps(2) infinite}
+@keyframes alarm{50%{opacity:.35}}
+
+/* bedside */
+.bed{padding:22px 26px;border-left:4px solid var(--line)}
+.bed h3{font-size:1.12rem;margin:8px 0 12px}
+.trend{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:baseline;font-size:.88rem;color:var(--muted)}
+.trend b{font:700 1.15rem var(--f-ui);color:var(--ink);font-variant-numeric:tabular-nums;margin:0 3px 0 6px}
+.trend .ar{color:var(--faint)}
+.trend b.up{color:var(--bad)} .trend b.dn{color:var(--info)}
+.quote{margin:14px 0 12px;font-size:1.02rem}
+.quote small{color:var(--muted);font-size:.85rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 .8rem var(--f-ui);background:var(--sunk);border-radius:7px;padding:5px 10px}
+.chip.w{background:var(--warn-soft);color:var(--warn)}
+.chip.b{background:var(--bad-soft);color:var(--bad)}
+
+.hx{display:flex;gap:14px;align-items:flex-start;padding:2px 4px}
+.hx .ic{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;flex:none}
+.hx p{font-size:1rem;margin-top:4px;max-width:75ch}
+.linkbtn{border:0;background:none;padding:0;color:var(--muted);font-size:.86rem;display:inline-flex;align-items:center;gap:4px;margin-top:6px}
+.linkbtn:hover{color:var(--ink)}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.act{display:flex;align-items:center;justify-content:center;gap:9px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:12px 10px;font-weight:500;font-size:.92rem;text-align:center}
+.act:hover{border-color:var(--faint)}
+.act.on{border-color:var(--good);background:var(--good-soft);color:var(--good)}
+
+/* tabs */
+.tabs-h{display:flex;gap:4px;border-bottom:1px solid var(--line);padding:0 12px;overflow-x:auto;scrollbar-width:none}
+.tabs-h button{border:0;background:none;padding:14px 10px 12px;font-size:.9rem;color:var(--muted);display:flex;align-items:center;gap:7px;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs-h button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-b{padding:20px 22px 22px}
+.tab-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.tab-top h3{font-size:1.1rem}
+.tab-top p{font-size:.8rem;color:var(--muted);margin-top:3px}
+.strip{overflow-x:auto;border-radius:6px;border:1px solid var(--line)}
+#stripC{display:block;height:180px}
+.intervals{display:flex;flex-wrap:wrap;gap:6px 18px;font:500 .78rem var(--f-mono);color:var(--muted);margin-top:10px}
+.guided{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+.guided .eyebrow{color:var(--accent)}
+.guided p{margin-top:8px;font-size:.98rem;max-width:80ch}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 13px;font-weight:600;font-size:.86rem;color:var(--ink)}
+.btn:hover{border-color:var(--faint)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.tbl-wrap{overflow-x:auto}
+.labt{width:100%;border-collapse:collapse;font-size:.9rem;min-width:520px}
+.labt th{text-align:left;font:600 .7rem var(--f-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
+.labt td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.labt td.v{font-family:var(--f-mono);font-weight:500}
+.labt td.ref{color:var(--muted);font-size:.84rem}
+.flag{display:inline-block;margin-left:6px;font:600 .68rem var(--f-mono);padding:1px 5px;border-radius:4px}
+.flag.H{background:var(--bad-soft);color:var(--bad)}
+.flag.L{background:var(--info-soft);color:var(--info)}
+.pend{color:var(--warn);font:500 .8rem var(--f-ui)}
+.evo-c{width:100%;height:auto;display:block}
+.evo-sel{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:7px 10px;font-weight:600;font-size:.86rem}
+.hxlist{display:grid;gap:14px}
+.hxlist div b{display:block;font:600 .7rem var(--f-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.log{list-style:none;margin:0;padding:0;display:grid}
+.log li{display:grid;grid-template-columns:64px 12px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.9rem;align-items:start}
+.log time{font:500 .78rem var(--f-mono);color:var(--muted);padding-top:2px}
+.log .d{width:8px;height:8px;border-radius:50%;background:var(--faint);margin-top:6px}
+.d.good{background:var(--good)} .d.ok{background:var(--warn)} .d.bad{background:var(--bad)} .d.neutral{background:var(--faint)} .d.sys{background:var(--info)}
+.log small{display:block;color:var(--muted);margin-top:2px}
+
+/* rail */
+.rc{padding:18px}
+.rc-h{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.rc-h h3{font-size:1.05rem;font-weight:700}
+.rc-h .tag{margin-left:auto;font:600 .66rem var(--f-ui);letter-spacing:.08em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent);padding:3px 7px;border-radius:5px}
+.bigbtn{width:100%;display:flex;align-items:center;gap:10px;border-radius:10px;padding:12px 14px;font-weight:700;font-size:.92rem;border:1px solid var(--line);background:var(--surface);color:var(--ink);margin-bottom:9px}
+.bigbtn span{flex:1;text-align:left}
+.bigbtn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.bigbtn:hover{filter:brightness(1.04);border-color:var(--faint)}
+.bigbtn.pri:hover{border-color:var(--accent)}
+.minirow{display:flex;justify-content:space-between;gap:10px;margin-top:4px}
+.minirow button{border:0;background:none;padding:2px 0;color:var(--muted);font-size:.82rem;display:inline-flex;align-items:center;gap:5px}
+.minirow button:hover{color:var(--ink)}
+.infl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.infl li{display:flex;align-items:center;gap:10px;font-size:.86rem;background:var(--sunk);border-radius:8px;padding:7px 8px 7px 10px}
+.infl li i{width:7px;height:7px;border-radius:50%;background:var(--good);animation:blink 1.6s infinite;flex:none}
+.infl li span{flex:1;min-width:0}
+.infl li small{display:block;color:var(--muted)}
+.infl button{border:1px solid var(--line);background:var(--surface);border-radius:6px;font-size:.74rem;padding:3px 8px}
+.route-intro{font-size:.88rem;color:var(--muted);margin:-6px 0 14px}
+.route{list-style:none;margin:0;padding:0;display:grid}
+.route li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;position:relative;padding-bottom:18px}
+.route li:not(:last-child)::before{content:"";position:absolute;left:12px;top:28px;bottom:2px;width:1px;background:var(--line)}
+.route .num{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font:600 .72rem var(--f-mono);color:var(--muted);background:var(--surface)}
+.route li.cur .num{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.route li.done .num{background:var(--good-soft);border-color:var(--good);color:var(--good)}
+.route h4{margin:2px 0 3px;font-size:.95rem;font-weight:700}
+.route li.done h4{color:var(--muted)}
+.route p{font-size:.84rem;color:var(--muted)}
+.route .ref{font:500 .68rem var(--f-ui);color:var(--faint);margin-top:4px}
+.route .nx{font:600 .74rem var(--f-ui);color:var(--accent);margin-top:5px}
+.route .tm{font:500 .7rem var(--f-mono);color:var(--good);margin-top:4px}
+.src{border-top:1px solid var(--line);padding-top:10px;font-size:.72rem;color:var(--faint);display:flex;gap:6px;align-items:center}
+.crit h3{font-size:1.25rem;margin:8px 0 8px}
+.crit p{font-size:.88rem;color:var(--muted)}
+.crit label{display:block;font-size:.85rem;font-weight:600;margin:16px 0 6px}
+.crit select{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px}
+.crit .note{font-size:.76rem;color:var(--accent);margin-top:12px}
+.last{padding:14px 16px}
+.last .row{display:flex;justify-content:space-between;font-size:.8rem;font-weight:700;align-items:center;gap:8px}
+.last .row span:first-child{display:flex;align-items:center;gap:7px}
+.last time{font:500 .72rem var(--f-mono);color:var(--muted)}
+.last p{font-size:.88rem;color:var(--muted);margin-top:6px}
+.finish{justify-self:center;border:0;background:none;color:var(--muted);font-size:.88rem;display:inline-flex;gap:6px;align-items:center;padding:8px}
+.finish:hover{color:var(--ink)}
+
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:22px;font-size:.74rem;color:var(--faint)}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:60;background:color-mix(in srgb,#0B0E13 55%,transparent);display:grid;place-items:center;padding:20px max(16px,env(safe-area-inset-right,0px)) 20px max(16px,env(safe-area-inset-left,0px))}
+.sheet{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(680px,100%);max-height:min(86vh,820px);display:flex;flex-direction:column;box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
+.sheet-h{display:flex;align-items:flex-start;gap:12px;padding:20px 22px 14px;border-bottom:1px solid var(--line)}
+.sheet-h h2{font-size:1.25rem}
+.sheet-h p{font-size:.85rem;color:var(--muted);margin-top:3px}
+.sheet-h .iconbtn{margin-left:auto}
+.sheet-b{overflow-y:auto;padding:16px 22px 22px}
+.msearch{width:100%;border:1px solid var(--line);background:var(--sunk);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.dgroup{margin-top:14px}
+.dgroup:first-child{margin-top:0}
+.dgroup h4{margin:0 0 6px;font:600 .7rem var(--f-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ditem{width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;margin-bottom:6px}
+.ditem:hover{border-color:var(--accent)}
+.ditem span{flex:1;min-width:0}
+.ditem b{font-weight:600}
+.ditem small{display:block;color:var(--muted);font-size:.8rem}
+.route-tag{font:600 .68rem var(--f-mono);padding:2px 6px;border-radius:5px;background:var(--sunk);color:var(--muted)}
+.ditem.run{border-color:var(--good);background:var(--good-soft)}
+.rv-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+.rv-k{border:1px solid var(--line);border-radius:10px;padding:12px}
+.rv-k b{display:block;font:700 1.5rem var(--f-ui);font-variant-numeric:tabular-nums}
+.rv-k span{font-size:.78rem;color:var(--muted)}
+.rv-k.ok b{color:var(--good)} .rv-k.bad b{color:var(--bad)} .rv-k.w b{color:var(--warn)}
+.rv h4{margin:18px 0 8px;font:600 .72rem var(--f-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.rv ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rv li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:.9rem}
+.rv li .m{font-weight:700}
+.rv li .m.y{color:var(--good)} .rv li .m.n{color:var(--bad)}
+.rv li small{display:block;color:var(--muted)}
+.rv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.info-list{display:grid;gap:12px;font-size:.92rem}
+.info-list b{font-weight:700}
+
+/* toasts */
+#toasts{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:70;display:grid;gap:8px;width:min(380px,calc(100vw - 32px))}
+.toast{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--faint);border-radius:10px;padding:11px 14px;box-shadow:0 12px 30px -12px rgba(0,0,0,.35);font-size:.88rem;animation:tin .25s ease-out}
+.toast b{display:block;font-size:.9rem;margin-bottom:2px}
+.toast.good{border-left-color:var(--good)} .toast.ok{border-left-color:var(--warn)} .toast.bad{border-left-color:var(--bad)} .toast.sys{border-left-color:var(--info)}
+@keyframes tin{from{transform:translateY(8px);opacity:0}}
+
+@media (max-width:1240px){
+  .stage{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "rail" "rest";grid-template-rows:auto}
+  .rail{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));align-items:start}
+  .finish{grid-column:1/-1}
+}
+@media (max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .cases{display:none}
+  .mpick{display:block}
+  .top{grid-template-columns:minmax(0,1fr)}
+  .brand small{display:none}
+}
+@media (max-width:640px){
+  .hdr-in{gap:8px}
+  .seg button{padding:6px 9px}
+  .seg button .lbl-l{display:none}
+  .acts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bed{padding:18px}
+  .tab-b{padding:16px}
+  .exam-bar button svg{display:none}
+  .themesel{max-width:78px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <a class="brand" href="#" id="brandLink" aria-label="EndoLab">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2 16h5l2.5-6 3 11 3-14 2.5 9H26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="7" r="3" fill="currentColor" opacity=".35"/></svg>
+      endolab<small>laboratorio de endocrinología</small>
+    </a>
+    <span class="sp"></span>
+    <div class="seg" role="group" aria-label="Modo">
+      <button type="button" id="mStudy" aria-pressed="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 5.5C5.5 4 9 4 12 6c3-2 6.5-2 9-.5V19c-2.5-1.5-6-1.5-9 .5-3-2-6.5-2-9-.5Z"/><path d="M12 6v13.5"/></svg><span class="lbl-l">Estudio</span></button>
+      <button type="button" id="mSim" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5Z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/></svg><span class="lbl-l">Simulación</span></button>
+    </div>
+    <button class="iconbtn" type="button" id="infoBtn" aria-label="Cómo funciona"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+    <select class="themesel" id="themeSel" aria-label="Tema">
+      <option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option>
+    </select>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="cases" aria-label="Escenarios">
+    <div class="cases-h">
+      <p class="eyebrow">Laboratorio clínico</p>
+      <div class="row"><h2>Escenarios</h2><span class="count" id="caseCount">10</span></div>
+      <select class="filter" id="catFilter" aria-label="Filtrar por sistema"></select>
+      <button class="btn rndbtn" type="button" id="rndBtn"><svg class="ico" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Caso al azar</button>
+    </div>
+    <ul class="caselist" id="caseList"></ul>
+  </aside>
+
+  <main class="main">
+    <div class="mpick"><select id="mPick" aria-label="Escenario"></select></div>
+
+    <div class="casehead">
+      <div>
+        <p class="eyebrow" id="cEyebrow"></p>
+        <h1 id="cTitle"></h1>
+        <div class="meta" id="cMeta"></div>
+      </div>
+      <div class="clock">
+        <span class="time" title="Tiempo simulado"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="clock">0:00:00</span></span>
+        <select id="speed" aria-label="Velocidad de simulación">
+          <option value="1" selected>Tiempo real</option><option value="10">10×</option><option value="60">1 min/s</option><option value="300">5 min/s</option><option value="900">15 min/s</option><option value="3600">1 h/s</option>
+        </select>
+        <button class="iconbtn playbtn" type="button" id="playBtn" aria-label="Iniciar"></button>
+        <button class="iconbtn" type="button" id="resetBtn" aria-label="Reiniciar escenario"><svg class="ico" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="top">
+        <section class="card pat" aria-label="Paciente">
+          <div class="pat-h"><span class="eyebrow">Paciente</span><span class="perf" id="perf"></span></div>
+          <div class="figure" id="figure"></div>
+          <div class="exam-out" id="examOut"></div>
+          <div class="exam-bar" id="examBar"></div>
+        </section>
+
+        <section class="mon" aria-label="Monitor multiparamétrico">
+          <div class="mon-h"><span class="live"><i></i>En vivo</span><span style="display:flex;align-items:center">Monitor multiparamétrico<button class="sndbtn" type="button" id="sndBtn" aria-pressed="false" title="Sonido del monitor"><svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M11 5 6 9H2v6h4l5 4Z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Sonido</button></span></div>
+          <div class="lead"><span>ECG · II</span><span id="rhythmName"></span></div>
+          <canvas class="wave" id="ecgC"></canvas>
+          <div class="vitals">
+            <div class="vt"><div class="lb">FC<small>lpm</small></div><div class="vl" id="vFc" style="color:var(--m-ecg)"></div></div>
+            <div class="vt"><div class="lb">SpO₂<small>%</small></div><div class="vl" id="vSp" style="color:var(--m-spo2)"></div></div>
+            <div class="vt"><div class="lb">PA<small>mmHg</small></div><div class="vl" id="vPa" style="color:var(--m-pa)"></div><div class="sub" id="vPam"></div></div>
+          </div>
+          <div class="lead" style="color:var(--m-spo2)"><span>PLETH</span><span></span></div>
+          <canvas class="wave" id="plC"></canvas>
+          <div class="vitals small">
+            <div class="vt"><div class="lb">FR<small>rpm</small></div><div class="vl" id="vFr" style="color:var(--m-fr)"></div></div>
+            <div class="vt"><div class="lb">Temp.<small>°C</small></div><div class="vl" id="vT" style="color:var(--m-temp)"></div></div>
+            <div class="vt"><div class="lb">Glucemia cap.<small>mg/dL</small></div><div class="vl" id="vG" style="color:var(--m-glu)"></div></div>
+          </div>
+          <div class="mon-f"><span id="monL"></span><span id="monR"></span></div>
+        </section>
+      </div>
+
+      <aside class="rail" id="rail">
+        <section class="card rc">
+          <div class="rc-h"><svg class="ico" viewBox="0 0 24 24"><path d="m18 2 4 4M17 7l3-3M19 9l-8.7 8.7a2 2 0 0 1-1.4.6H5.7v-3.2c0-.5.2-1 .6-1.4L15 5M9 11l4 4M2 22l3.7-3.7"/></svg><h3>Intervenir</h3></div>
+          <button class="bigbtn pri" type="button" id="drugBtn"><svg class="ico" viewBox="0 0 24 24"><path d="m18 2 4 4M17 7l3-3M19 9l-8.7 8.7a2 2 0 0 1-1.4.6H5.7v-3.2c0-.5.2-1 .6-1.4L15 5M2 22l3.7-3.7"/></svg><span>Administrar medicamento</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+          <button class="bigbtn" type="button" id="supBtn"><svg class="ico" viewBox="0 0 24 24"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10Z"/><path d="M8 12h2l1-2 2 4 1-2h2"/></svg><span>Medidas de soporte</span><svg class="ico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+          <div class="minirow">
+            <button type="button" id="reevalBtn"><svg class="ico" viewBox="0 0 24 24"><path d="M5 3v6a5 5 0 0 0 10 0V3"/><path d="M10 14v2a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/></svg>Reevaluar</button>
+            <button type="button" id="helpBtn">Pedir ayuda<svg class="ico" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+          </div>
+        </section>
+        <section class="card rc" id="infCard" hidden>
+          <div class="rc-h"><svg class="ico" viewBox="0 0 24 24"><path d="M8 2h8M9 2v4l-3 4v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10l-3-4V2"/><path d="M6 14h12"/></svg><h3>Infusiones en curso</h3></div>
+          <ul class="infl" id="infList"></ul>
+        </section>
+        <section class="card rc" id="routeCard"></section>
+        <section class="card last" id="lastEv"></section>
+        <button class="finish" type="button" id="finishBtn">Finalizar y revisar sesión<svg class="ico" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+      </aside>
+
+      <div class="rest">
+        <section class="card bed" id="bedside" aria-label="Estado actual"></section>
+        <section class="hx" id="hx"></section>
+        <div class="acts" id="acts"></div>
+        <section class="card" aria-label="Estudios">
+          <div class="tabs-h" role="tablist" id="tabsH"></div>
+          <div class="tab-b" id="tabB"></div>
+        </section>
+      </div>
+    </div>
+    <div class="foot"><span>Simulación educativa · pacientes y datos sintéticos · sin validación clínica</span><span>Dosis de adulto orientativas: verifica con tu bibliografía.</span></div>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <div class="sheet-h"><div><h2 id="mTitle"></h2><p id="mSub"></p></div><button class="iconbtn" type="button" id="mClose" aria-label="Cerrar"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="sheet-b" id="mBody"></div>
+  </div>
+</div>
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const fmt=(n,d=0)=>Number.isFinite(n)?n.toLocaleString("es",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+const E=(v,total,dur,delay=0)=>({v,rate:total/dur,left:dur,delay});
+const hms=s=>{s=Math.floor(s);return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;};
+const hm=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`;
+const setHTML=(el,h)=>{ if(el.__h!==h){ el.innerHTML=h; el.__h=h; } };
+
+/* ---------- laboratorio ---------- */
+const LAB={
+ glu:{l:"Glucosa",u:"mg/dL",lo:70,hi:140,d:0},
+ na:{l:"Sodio",u:"mEq/L",lo:135,hi:145,d:0},
+ nacorr:{l:"Na corregido por glucosa",u:"mEq/L",lo:135,hi:145,d:0,der:v=>v.na+1.6*Math.max(0,v.glu-100)/100},
+ k:{l:"Potasio",u:"mEq/L",lo:3.5,hi:5.0,d:1},
+ hco3:{l:"HCO₃⁻",u:"mEq/L",lo:22,hi:26,d:0},
+ ph:{l:"pH",u:"",lo:7.35,hi:7.45,d:2},
+ pco2:{l:"pCO₂",u:"mmHg",lo:35,hi:45,d:0},
+ ag:{l:"Anión gap",u:"mEq/L",lo:8,hi:12,d:0},
+ cet:{l:"β-hidroxibutirato",u:"mmol/L",lo:0,hi:0.6,d:1},
+ osm:{l:"Osm. efectiva",u:"mOsm/kg",lo:275,hi:295,d:0,der:v=>2*v.na+v.glu/18},
+ creat:{l:"Creatinina",u:"mg/dL",lo:0.6,hi:1.2,d:1},
+ ca:{l:"Calcio total",u:"mg/dL",lo:8.5,hi:10.5,d:1},
+ alb:{l:"Albúmina",u:"g/dL",lo:3.5,hi:5,d:1},
+ cacorr:{l:"Calcio corregido",u:"mg/dL",lo:8.5,hi:10.5,d:1,der:v=>v.ca+0.8*(4-v.alb)},
+ mg:{l:"Magnesio",u:"mg/dL",lo:1.7,hi:2.4,d:1},
+ p:{l:"Fósforo",u:"mg/dL",lo:2.5,hi:4.5,d:1},
+ pth:{l:"PTH",u:"pg/mL",lo:15,hi:65,d:0},
+ pthrp:{l:"PTHrP",u:"pmol/L",lo:0,hi:2,d:1},
+ tsh:{l:"TSH",u:"mUI/L",lo:0.4,hi:4,d:2},
+ t4l:{l:"T4 libre",u:"ng/dL",lo:0.8,hi:1.8,d:2},
+ cort:{l:"Cortisol",u:"µg/dL",lo:5,hi:25,d:1},
+ acth:{l:"ACTH",u:"pg/mL",lo:10,hi:60,d:0},
+ ast:{l:"AST",u:"U/L",lo:10,hi:40,d:0},
+ wbc:{l:"Leucocitos",u:"×10³/µL",lo:4.5,hi:11,d:1},
+ cpep:{l:"Péptido C",u:"ng/mL",lo:0.8,hi:3.1,d:1},
+ ins:{l:"Insulina",u:"µU/mL",lo:2,hi:20,d:0},
+ sosm:{l:"Osm. sérica medida",u:"mOsm/kg",lo:275,hi:295,d:0},
+ uosm:{l:"Osm. urinaria",u:"mOsm/kg",ref:">100: ADH activa",d:0},
+ una:{l:"Na urinario",u:"mEq/L",ref:">30 en SIADH",d:0},
+ meta:{l:"Normetanefrina plasmática",u:"pg/mL",lo:0,hi:180,d:0},
+};
+const labVal=(k,v)=>LAB[k].der?LAB[k].der(v):v[k];
+const labRef=k=>{const L=LAB[k]; if(L.ref) return L.ref; if(L.lo===0) return `<${fmt(L.hi,L.hi%1?1:0)}`; return `${fmt(L.lo,L.d)}–${fmt(L.hi,L.d)}`;};
+const labFlag=(k,x)=>{const L=LAB[k]; if(L.lo==null) return ""; if(x>L.hi) return "H"; if(L.lo>0&&x<L.lo) return "L"; return "";};
+
+const LIM={fc:[25,220],pas:[40,260],pad:[20,150],fr:[4,45],spo2:[60,100],temp:[30,42.5],glu:[15,1400],na:[100,175],k:[1.5,8.5],hco3:[3,30],ph:[6.8,7.45],pco2:[15,90],ag:[8,40],cet:[0.1,10],creat:[0.4,8],ca:[4,18],mg:[0.6,4],t4l:[0,10],gcs:[3,15]};
+
+/* ---------- catálogo ---------- */
+/* slot: infusiones mutuamente excluyentes; iniciar una reemplaza a la otra del mismo grupo */
+const DRUGS=[
+ {id:"ssn",g:"Soluciones",n:"Solución salina 0,9 %",dose:"1 L en 60 min",fx:()=>[E("pas",10,60),E("pad",5,60),E("fc",-6,60)]},
+ {id:"ssn_mant",g:"Soluciones",n:"Solución salina 0,9 % de mantenimiento",dose:"250 mL/h",slot:"fluid",inf:S=>({pas:S.v.pas<110?0.01:0})},
+ {id:"sal045",g:"Soluciones",n:"Solución salina 0,45 %",dose:"250 mL/h",slot:"fluid",inf:()=>({na:-0.02})},
+ {id:"d5",g:"Soluciones",n:"Dextrosa 5 % + SS 0,45 %",dose:"150 mL/h",slot:"fluid",inf:()=>({glu:0.7})},
+ {id:"d10",g:"Soluciones",n:"Dextrosa 10 %",dose:"100 mL/h",slot:"fluid",inf:()=>({glu:0.35})},
+ {id:"ssh3",g:"Soluciones",n:"Solución salina hipertónica 3 %",dose:"150 mL en 20 min",fx:()=>[E("na",2.5,20)]},
+ {id:"d50",g:"Insulina y glucosa",n:"Dextrosa 50 %",dose:"50 mL IV en bolo (25 g)",fx:()=>[E("glu",110,5)]},
+ {id:"glu_vo",g:"Insulina y glucosa",n:"Glucosa oral",dose:"15 g",route:"vo",fx:()=>[E("glu",45,15)]},
+ {id:"glucagon",g:"Insulina y glucosa",n:"Glucagón",dose:"1 mg IM",route:"im",fx:()=>[E("glu",60,15)]},
+ {id:"octreotida",g:"Insulina y glucosa",n:"Octreotida",dose:"50 µg SC",route:"sc"},
+ {id:"ins_iv",g:"Insulina y glucosa",n:"Insulina regular IV",dose:"0,1 U/kg/h en infusión",slot:"insulin",inf:()=>({glu:-1.2,k:-0.012})},
+ {id:"ins_iv_low",g:"Insulina y glucosa",n:"Insulina regular IV",dose:"0,05 U/kg/h en infusión",slot:"insulin",inf:()=>({glu:-0.6,k:-0.006})},
+ {id:"ins_basal",g:"Insulina y glucosa",n:"Insulina glargina SC",dose:"0,2 U/kg",route:"sc",fx:()=>[E("glu",-30,240,60)]},
+ {id:"kcl",g:"Electrolitos",n:"Cloruro de potasio",dose:"20–30 mEq por litro, titulado según K⁺",inf:S=>({k:S.v.k<4.5?0.012:S.v.k<5?0.004:0})},
+ {id:"bicarb",g:"Electrolitos",n:"Bicarbonato de sodio",dose:"100 mEq IV en 1 h",fx:()=>[E("hco3",4,60),E("k",-0.4,60)]},
+ {id:"gluc_ca",g:"Electrolitos",n:"Gluconato de calcio 10 %",dose:"20 mL IV en 10 min",fx:()=>[E("ca",0.9,15),E("ca",-0.6,240,15)]},
+ {id:"ca_inf",g:"Electrolitos",n:"Gluconato de calcio en infusión",dose:"≈1 mg/kg/h de calcio elemental",inf:()=>({ca:0.004})},
+ {id:"mg",g:"Electrolitos",n:"Sulfato de magnesio",dose:"2 g IV en 1 h",fx:()=>[E("mg",0.6,60)]},
+ {id:"ca_vo",g:"Calcio y hueso",n:"Carbonato de calcio",dose:"1 g VO c/8 h",route:"vo",fx:()=>[E("ca",0.4,240,60)]},
+ {id:"calcitriol",g:"Calcio y hueso",n:"Calcitriol",dose:"0,5 µg VO c/12 h",route:"vo",fx:()=>[E("ca",0.8,720,360)]},
+ {id:"calcitonina",g:"Calcio y hueso",n:"Calcitonina",dose:"4 UI/kg SC",route:"sc",fx:()=>[E("ca",-1.5,360,30)]},
+ {id:"zoledronato",g:"Calcio y hueso",n:"Ácido zoledrónico",dose:"4 mg IV en 15 min",fx:()=>[E("ca",-3.5,2880,240)]},
+ {id:"denosumab",g:"Calcio y hueso",n:"Denosumab",dose:"120 mg SC",route:"sc",fx:()=>[E("ca",-3,4320,360)]},
+ {id:"hidrocortisona",g:"Hormonas y antagonistas",n:"Hidrocortisona",dose:"100 mg IV en bolo"},
+ {id:"dexametasona",g:"Hormonas y antagonistas",n:"Dexametasona",dose:"4 mg IV"},
+ {id:"fludro",g:"Hormonas y antagonistas",n:"Fludrocortisona",dose:"0,1 mg VO",route:"vo"},
+ {id:"levo_iv",g:"Hormonas y antagonistas",n:"Levotiroxina IV",dose:"300 µg de carga"},
+ {id:"ptu",g:"Hormonas y antagonistas",n:"Propiltiouracilo",dose:"500 mg VO de carga",route:"vo"},
+ {id:"metimazol",g:"Hormonas y antagonistas",n:"Metimazol",dose:"20 mg VO c/6 h",route:"vo"},
+ {id:"lugol",g:"Hormonas y antagonistas",n:"Solución de Lugol",dose:"8 gotas VO c/6 h",route:"vo"},
+ {id:"desmopresina",g:"Hormonas y antagonistas",n:"Desmopresina",dose:"2 µg IV"},
+ {id:"tolvaptan",g:"Hormonas y antagonistas",n:"Tolvaptán",dose:"15 mg VO",route:"vo",fx:()=>[E("na",8,480,60)]},
+ {id:"propranolol",g:"Cardiovascular",n:"Propranolol",dose:"60 mg VO",route:"vo",fx:()=>[E("fc",-30,40)]},
+ {id:"esmolol",g:"Cardiovascular",n:"Esmolol",dose:"50–100 µg/kg/min IV",inf:S=>({fc:-0.04*Math.max(0,S.v.fc-85)})},
+ {id:"labetalol",g:"Cardiovascular",n:"Labetalol",dose:"20 mg IV",fx:()=>[E("pas",-15,10),E("pad",-8,10),E("fc",-10,10)]},
+ {id:"fentolamina",g:"Cardiovascular",n:"Fentolamina",dose:"5 mg IV",fx:()=>[E("pas",-50,10),E("pad",-28,10),E("pas",25,90,15),E("pad",12,90,15)]},
+ {id:"nicardipino",g:"Cardiovascular",n:"Nicardipino",dose:"5 mg/h IV, titulable",inf:S=>({pas:-0.04*Math.max(0,S.v.pas-125),pad:-0.04*Math.max(0,S.v.pad-75)})},
+ {id:"doxazosina",g:"Cardiovascular",n:"Doxazosina",dose:"2 mg VO",route:"vo",fx:()=>[E("pas",-25,240,30),E("pad",-12,240,30)]},
+ {id:"noradrenalina",g:"Cardiovascular",n:"Noradrenalina",dose:"0,1 µg/kg/min IV",inf:S=>({pas:0.03*Math.max(0,105-S.v.pas),pad:0.015*Math.max(0,62-S.v.pad)})},
+ {id:"furosemida",g:"Cardiovascular",n:"Furosemida",dose:"40 mg IV",fx:()=>[E("pas",-6,60)]},
+ {id:"paracetamol",g:"Otros",n:"Paracetamol",dose:"1 g IV",fx:()=>[E("temp",-0.8,60)]},
+ {id:"aspirina",g:"Otros",n:"Ácido acetilsalicílico",dose:"500 mg VO",route:"vo",fx:()=>[E("temp",-0.5,60)]},
+ {id:"ceftriaxona",g:"Otros",n:"Ceftriaxona",dose:"2 g IV"},
+ {id:"lorazepam",g:"Otros",n:"Lorazepam",dose:"2 mg IV"},
+];
+const SUP=[
+ {id:"intubacion",n:"Intubación y ventilación mecánica",d:"Protege la vía aérea y corrige la hipoventilación.",fx:S=>[E("spo2",Math.max(0,97-S.v.spo2),15)]},
+ {id:"enfriamiento",n:"Enfriamiento físico",d:"Compresas frías, ambiente fresco, manta térmica.",fx:()=>[E("temp",-0.8,60)]},
+ {id:"cal_pas",n:"Calentamiento pasivo",d:"Mantas y ambiente templado.",fx:()=>[E("temp",1,240)]},
+ {id:"cal_act",n:"Calentamiento activo externo",d:"Aire caliente forzado y mantas térmicas.",fx:()=>[E("temp",1,60),E("pas",-10,20)]},
+ {id:"restriccion",n:"Restricción hídrica",d:"Menos de 800 mL/día."},
+ {id:"acth_test",n:"Prueba de ACTH antes de tratar",d:"Cosintropina 250 µg y cortisol a los 30–60 min."},
+ {id:"interconsulta",n:"Interconsulta a especialista",d:"Cirugía, oncología o neurocirugía según el caso."},
+ {id:"uci",n:"Ingreso a UCI u observación",d:"Monitorización continua."},
+ {id:"educa",n:"Educación al alta",d:"Dosis de estrés, kit de emergencia y señales de alarma."},
+];
+const DRUG=Object.fromEntries(DRUGS.map(d=>[d.id,d]));
+const SUPP=Object.fromEntries(SUP.map(d=>[d.id,d]));
+const ROUTE={vo:"VO",sc:"SC",im:"IM"};
+
+/* ---------- escenarios ---------- */
+const good=(m,x={})=>({r:"good",m,...x}), okk=(m,x={})=>({r:"ok",m,...x}), bad=(m,x={})=>({r:"bad",m,...x}), neu=(m,x={})=>({r:"neutral",m,...x});
+const REF={ada:"ADA/EASD 2024 · Crisis hiperglucémicas",adasoc:"ADA Standards of Care 2025 · Hipoglucemia",ata16:"ATA 2016 · Hipertiroidismo",ata14:"ATA 2014 · Hipotiroidismo",es16:"Endocrine Society 2016 · Insuficiencia suprarrenal",es14:"Endocrine Society 2014 · Feocromocitoma",es23:"Endocrine Society 2023 · Hipercalcemia maligna",ese15:"ESE 2015 · Hipoparatiroidismo",eu14:"Guía europea 2014 · Hiponatremia"};
+
+/* Objetivo de corrección del sodio en SIADH (≈ +5 mEq/L, con tolerancia numérica) */
+const NA_GOAL=4.8;
+
+const SC=[
+{id:"cad",cat:"Diabetes",dx:"Cetoacidosis diabética",title:"Un aliento a manzana.",
+ pt:{n:"Valentina Ruiz",age:19,kg:55,hair:"#3B2A22"},
+ hx:"Diabetes tipo 1. Tres días de vómitos; dejó la insulina porque «no comía».",
+ hxFull:[["Antecedentes","Diabetes tipo 1 desde los 12 años. Glargina 18 U/noche y lispro con las comidas."],["Enfermedad actual","Gastroenteritis hace 3 días. Poliuria, polidipsia, dolor abdominal difuso y vómitos incoercibles."],["Medicación","Suspendió la glargina hace 48 horas."],["Alergias","Ninguna conocida."]],
+ init:{fc:124,pas:98,pad:60,fr:30,spo2:98,temp:37.2,glu:486,na:131,k:5.4,hco3:9,ph:7.12,pco2:22,ag:26,cet:5.8,creat:1.4},
+ labs:["glu","na","nacorr","k","hco3","ph","pco2","ag","cet","osm","creat"],
+ lim:{fc:[80,175],pas:[55,124],pad:[30,78],hco3:[3,24],ph:[6.8,7.40]},
+ drift:()=>({pas:-0.05,pad:-0.03,fc:0.03,hco3:-0.012,cet:0.004,glu:0.25}),
+ post(S,d){const v=S.v; if(d.glu) v.na-=0.016*d.glu; v.ph=7.40-(24-v.hco3)*0.0187; v.pco2=1.5*v.hco3+8; v.ag=12+v.cet*2.4; v.fr=16+Math.max(0,7.35-v.ph)*60;},
+ J:{
+  ssn:S=>(S.cnt.ssn||0)<2?good("Correcto: la reposición de volumen va primero. Mejora la perfusión y baja la glucosa por dilución.",{fx:[E("pas",12,60),E("pad",6,60),E("fc",-12,60),E("glu",-80,60),E("creat",-0.25,60),E("k",-0.2,60)]}):okk("Ya van varios litros: reevalúa volemia y pasa a mantenimiento.",{fx:[E("pas",4,60),E("glu",-40,60)]}),
+  ssn_mant:good("Mantenimiento adecuado tras la carga inicial."),
+  sal045:S=>okk("Aceptable tras la carga inicial si el Na corregido es normal o alto (aquí ≈137)."),
+  ins_iv:S=>{S.flags.kAtIns=S.v.k; const r={glu:-1.2,k:-0.012,hco3:0.06,cet:-0.035,fc:-0.04}; if(S.v.k<3.3) return bad("Con K⁺ <3,3 la insulina provoca hipopotasemia grave. Reponer potasio primero.",{inf:()=>r}); if(!S.cnt.ssn) return okk("Idealmente después de iniciar la reposición de volumen.",{inf:()=>r}); return good("Insulina regular IV 0,1 U/kg/h: frena la lipólisis y la cetogénesis.",{inf:()=>r});},
+  ins_iv_low:S=>{S.flags.kAtIns=S.v.k; return okk("0,05 U/kg/h se usa al bajar la glucosa de 250 mg/dL o en CAD leve. Aquí corresponde 0,1 U/kg/h.",{inf:()=>({glu:-0.6,k:-0.006,hco3:0.035,cet:-0.02})});},
+  ins_basal:S=>S.goalAt!=null?good("Transición correcta: glargina SC 2 h antes de suspender la infusión."):okk("Puede agregarse temprano a dosis bajas para facilitar la transición, pero no reemplaza la infusión."),
+  d5:S=>S.v.glu<250?good("Dextrosa al 5 % con glucosa <250: permite seguir con insulina hasta cerrar la cetosis."):neu("Aún no: la glucosa sigue por encima de 250 mg/dL."),
+  kcl:S=>S.v.k>5.2?bad("K⁺ >5,2: no se repone todavía. Controla cada 2 h.",{fx:[E("k",0.6,60)]}):good("Correcto: la insulina mete potasio en la célula y el déficit corporal es grande."),
+  bicarb:S=>S.v.ph<7.0?okk("Con pH <7,0 el consenso ADA/EASD 2024 permite considerarlo. Vigila de cerca el potasio."):bad("No indicado con pH ≥7,0 (ADA/EASD 2024). Empeora la hipopotasemia y puede retrasar la depuración de cetonas."),
+ },
+ checks(S){},
+ goal:S=>S.v.cet<0.6&&(S.v.ph>=7.3||S.v.hco3>=18),goalText:"CAD resuelta: cetonas <0,6 y pH ≥7,3.",
+ steps:[
+  {t:"Acceso IV y monitorización",d:"Dos vías periféricas, glucemia capilar horaria y electrolitos cada 2–4 h.",ref:REF.ada,done:S=>S.iv},
+  {t:"SSN 0,9 % 1 L en la primera hora",d:"La hipovolemia es lo primero que hay que corregir.",ref:REF.ada,done:S=>S.cnt.ssn>0},
+  {t:"Revisa el potasio antes de la insulina",d:"K⁺ 5,4: se puede iniciar. Con K⁺ <3,3 se repone primero.",ref:REF.ada,done:S=>S.flags.kAtIns>=3.3},
+  {t:"Insulina regular IV 0,1 U/kg/h",d:"Objetivo: bajar la glucosa 50–75 mg/dL por hora.",ref:REF.ada,done:S=>S.given.ins_iv!=null},
+  {t:"KCl cuando el K⁺ baje de 5,2",d:"20–30 mEq por litro para mantener K⁺ entre 4 y 5.",ref:REF.ada,done:S=>S.given.kcl!=null},
+  {t:"Dextrosa 5 % con glucosa <250",d:"Sigue la insulina sin causar hipoglucemia.",ref:REF.ada,done:S=>S.given.d5!=null},
+  {t:"Resolución y paso a insulina SC",d:"Cetonas <0,6 y pH ≥7,3. Glargina 2 h antes de suspender la infusión.",ref:REF.ada,done:S=>S.given.ins_basal!=null&&S.goalAt!=null},
+ ],
+ exam:{conc:S=>S.v.ph<7.2?"Somnolienta, responde a la voz. Glasgow 14 (O3 V5 M6).":"Alerta y orientada. Glasgow 15.",
+  piel:S=>S.cnt.ssn?"Mucosas algo más húmedas. Llenado capilar 2 s.":"Mucosas secas, pliegue cutáneo positivo, llenado capilar 3 s.",
+  cuello:()=>"Yugulares planas. Sin bocio.",
+  torax:S=>S.v.fr>24?"Respiración profunda y rápida (Kussmaul). Aliento con olor a fruta. Pulmones limpios.":"Respiración regular. Pulmones limpios.",
+  abd:S=>S.v.ph<7.25?"Dolor difuso sin defensa, ruidos disminuidos. Suele ceder al corregir la acidosis.":"Blando, menos doloroso."},
+ quote:S=>S.v.ph<7.2?["Tengo mucha sed y me duele la panza. No paro de vomitar.",""]:S.v.ph<7.3?["Ya no tengo tantas náuseas.",""]:["Me siento mucho mejor. ¿Puedo tomar agua?",""],
+ chips:S=>[S.v.ph<7.2?["Somnolienta","w"]:["Alerta"],S.v.fr>24&&["Kussmaul","b"],S.v.cet>2&&["Aliento cetónico","w"],!S.cnt.ssn&&["Mucosas secas","w"],["Llenado capilar "+(S.cnt.ssn?"2 s":"3 s")]],
+ skin:S=>S.v.pas<90?"pale":"normal",
+},
+{id:"ehh",cat:"Diabetes",dx:"Estado hiperosmolar hiperglucémico",title:"Dos semanas de sed.",
+ pt:{n:"Ernesto Paredes",age:74,kg:70,hair:"#C9C3BC"},
+ hx:"Diabetes tipo 2. Su hija lo encontró confuso; lleva dos semanas tomando agua sin parar.",
+ hxFull:[["Antecedentes","DM2 hace 15 años (metformina), HTA, deterioro cognitivo leve. Vive solo."],["Enfermedad actual","Dos semanas de poliuria y polidipsia; infección urinaria tratada hace 10 días. Hoy, somnolencia y desorientación."],["Medicación","Metformina 850 mg c/12 h, losartán 50 mg, hidroclorotiazida 25 mg."],["Alergias","Penicilina (exantema)."]],
+ init:{fc:118,pas:92,pad:54,fr:21,spo2:95,temp:37.6,glu:920,na:148,k:4.6,hco3:22,ph:7.36,ag:13,cet:0.4,creat:2.3,gcs:11},
+ labs:["glu","na","nacorr","k","hco3","ph","ag","cet","osm","creat"],
+ lim:{fc:[78,160],pas:[55,140],pad:[30,85]},
+ drift:S=>(S.cnt.ssn||0)>=2?{glu:0.15}:{pas:-0.04,pad:-0.02,fc:0.02,glu:0.15,creat:0.001},
+ post(S,d){const v=S.v; if(d.glu) v.na-=0.016*d.glu; v.gcs=clamp(Math.round(15-Math.max(0,2*v.na+v.glu/18-305)/10),3,15); v.fr=16+Math.max(0,v.fc-90)*0.2;},
+ J:{
+  ssn:S=>(S.cnt.ssn||0)<3?good("Correcto: el déficit de agua es enorme (8–12 L). La isotónica restaura el volumen intravascular.",{fx:[E("pas",10,60),E("pad",5,60),E("fc",-8,60),E("glu",-90,60),E("creat",-0.3,60)]}):okk("Ya van varios litros: reevalúa y cambia según el Na corregido.",{fx:[E("pas",4,60),E("glu",-40,60)]}),
+  ssn_mant:good("Mantenimiento con isotónica mientras el Na corregido no esté alto."),
+  sal045:S=>!S.cnt.ssn?bad("Primero restaurar el volumen con isotónica; la hipotónica no expande bien el intravascular."):good("Correcto: Na corregido alto (≈161). La 0,45 % repone agua libre."),
+  ins_iv:S=>!S.cnt.ssn?bad("Insulina antes de líquidos: el agua sale del intravascular junto con la glucosa y cae la presión.",{fx:[E("pas",-16,20)],inf:()=>({glu:-2,k:-0.008})}):okk("En EHH se prefiere 0,05 U/kg/h para evitar descensos osmolares rápidos.",{inf:()=>({glu:-2,k:-0.008})}),
+  ins_iv_low:S=>!S.cnt.ssn?bad("Insulina antes de líquidos: riesgo de colapso hemodinámico.",{fx:[E("pas",-12,20)],inf:()=>({glu:-1.3,k:-0.005})}):good("Correcto: 0,05 U/kg/h cuando la glucosa deja de bajar solo con líquidos.",{inf:()=>({glu:-1.3,k:-0.005})}),
+  d5:S=>S.v.glu<300?good("Dextrosa con glucosa <300 mg/dL para evitar hipoglucemia y edema cerebral."):neu("Aún no: con glucosa >300 mg/dL la dextrosa frena el descenso."),
+  kcl:S=>S.v.k>5.2?bad("K⁺ >5,2: no reponer aún."):(S.inf.ins_iv||S.inf.ins_iv_low)?good("Correcto: mantener K⁺ entre 4 y 5 con insulina en curso."):okk("Útil al iniciar insulina; ahora el K⁺ es normal."),
+  bicarb:bad("No hay acidosis significativa: el bicarbonato no tiene indicación."),
+ },
+ checks(S){const v=S.v; const h=S.hist.find(x=>x.t>=S.t-60); if(h&&S.t>=60){const o0=2*h.na+h.glu/18,o1=2*v.na+v.glu/18; if(o0-o1>8) once(S,"fastosm","bad","La osmolalidad bajó más de 8 mOsm/kg en una hora: riesgo de edema cerebral.");}},
+ goal:S=>S.v.gcs>=14&&S.v.glu<300,goalText:"EHH en resolución: glucosa <300 y conciencia recuperada.",
+ steps:[
+  {t:"Acceso IV y monitorización",d:"Glucemia horaria, Na y osmolalidad cada 2–4 h.",ref:REF.ada,done:S=>S.iv},
+  {t:"SSN 0,9 % 1–1,5 L en la primera hora",d:"El déficit de agua libre suele ser de 100–200 mL/kg.",ref:REF.ada,done:S=>S.cnt.ssn>0},
+  {t:"Calcula el Na corregido y pasa a 0,45 %",d:"Si el Na corregido es normal o alto, repone agua libre con hipotónica.",ref:REF.ada,done:S=>S.given.sal045!=null},
+  {t:"Insulina 0,05 U/kg/h tras los líquidos",d:"Empieza cuando la glucosa deja de bajar con la hidratación.",ref:REF.ada,done:S=>(S.given.ins_iv_low??S.given.ins_iv)!=null&&S.cnt.ssn>0},
+  {t:"KCl para mantener K⁺ 4–5",d:"La insulina y la diuresis osmótica bajan el potasio.",ref:REF.ada,done:S=>S.given.kcl!=null},
+  {t:"Dextrosa con glucosa <300",d:"Evita la hipoglucemia y los cambios osmolares bruscos.",ref:REF.ada,done:S=>S.given.d5!=null},
+  {t:"Descenso osmolar de 3–8 mOsm/kg/h",d:"Bajar demasiado rápido favorece el edema cerebral.",ref:REF.ada,rev:true,done:S=>S.goalAt!=null&&!S.events.fastosm},
+ ],
+ exam:{conc:S=>`${S.v.gcs<14?"Somnoliento y desorientado":"Despierto, orientado"}. Glasgow ${S.v.gcs}.`,
+  piel:S=>S.cnt.ssn>1?"Mucosas más húmedas. Llenado capilar 3 s.":"Deshidratación grave: mucosas secas, ojos hundidos, llenado capilar 4 s.",
+  cuello:()=>"Yugulares planas.",torax:()=>"Taquipnea leve, sin Kussmaul ni olor cetónico. Pulmones limpios.",abd:()=>"Blando, depresible. Diuresis escasa por sonda."},
+ quote:S=>S.v.gcs<13?["Papá lleva dos semanas tomando agua sin parar y hoy no despertaba bien.","su hija"]:S.v.gcs<15?["¿Dónde estoy? Tengo mucha sed…",""]:["Ya me siento más despierto.",""],
+ chips:S=>[S.v.gcs<14?["Somnoliento","w"]:["Alerta"],!(S.cnt.ssn>1)&&["Deshidratación grave","b"],["Sin cetosis"],["Glasgow "+S.v.gcs]],
+ skin:S=>S.v.pas<90?"pale":"normal",
+},
+{id:"hipo",cat:"Diabetes",dx:"Hipoglucemia por sulfonilurea",title:"Más callada que de costumbre.",
+ pt:{n:"Rosa Méndez",age:81,kg:58,hair:"#D6D0CA"},
+ hx:"DM2 con glibenclamida y enfermedad renal crónica. La encontraron confusa y sudorosa.",
+ hxFull:[["Antecedentes","DM2 hace 20 años, ERC estadio 3b, HTA."],["Enfermedad actual","Esta mañana no desayunó pero tomó su glibenclamida. A media mañana, confusa y sudorosa."],["Medicación","Glibenclamida 5 mg c/12 h, enalapril 10 mg."],["Alergias","Ninguna conocida."]],
+ init:{fc:104,pas:146,pad:82,fr:18,spo2:97,temp:36.1,glu:36,na:138,k:4.3,creat:1.9,cpep:4.6,ins:28,gcs:10},
+ labs:["glu","na","k","creat","cpep","ins"],pre:["g54"],
+ lim:{glu:[15,320]},
+ drift:S=>({glu:S.given.octreotida!=null?-0.03:S.given.d50!=null||S.given.glucagon!=null?-0.2:-0.1}),
+ post(S){const v=S.v; v.gcs=v.glu<40?10:v.glu<55?13:v.glu<70?14:15; v.fc=78+Math.max(0,70-v.glu)*0.75;},
+ J:{
+  glu_vo:S=>S.v.gcs<14?bad("Con alteración de la conciencia hay riesgo de aspiración. Usa dextrosa IV o glucagón IM.",{fx:[]}):good("Correcto en paciente consciente que traga bien."),
+  d50:good("Corrige rápido, pero la glibenclamida sigue estimulando la insulina: la hipoglucemia volverá. Deja una infusión de dextrosa."),
+  glucagon:S=>S.iv?okk("Con acceso IV, la dextrosa es más rápida y predecible. En sulfonilureas el glucagón además estimula insulina."):good("Buena opción sin acceso IV; su efecto es transitorio."),
+  d10:good("Correcto: la infusión de dextrosa 10 % evita la recurrencia.",{inf:()=>({glu:0.3})}),
+  d5:okk("Aporta poca glucosa. En hipoglucemia por sulfonilurea se prefiere dextrosa al 10 %.",{inf:()=>({glu:0.15})}),
+  octreotida:good("Inhibe la secreción de insulina inducida por la sulfonilurea y previene recurrencias."),
+  uci:good("Correcto: observación ≥24 h. La glibenclamida con ERC puede actuar más de un día."),
+  educa:good("Suspender la glibenclamida y ajustar el tratamiento a la función renal."),
+ },
+ checks(S){const v=S.v; if(v.glu>=80&&v.glu<=250){ if(S.flags.stab==null) S.flags.stab=S.t; } else S.flags.stab=null;},
+ goal:S=>S.flags.stab!=null&&S.t-S.flags.stab>=120&&(S.given.octreotida!=null||!!S.inf.d10),goalText:"Glucemia estable más de 2 h sin recurrencia.",
+ steps:[
+  {t:"Glucemia capilar inmediata",d:"Confirma la hipoglucemia antes de tratar (tríada de Whipple).",ref:REF.adasoc,done:S=>S.glucap!=null},
+  {t:"Acceso IV",d:"Con alteración de la conciencia la vía oral no es segura.",ref:REF.adasoc,done:S=>S.iv},
+  {t:"Dextrosa 50 % IV o glucagón IM",d:"25 g de dextrosa en bolo; glucagón 1 mg si no hay vía.",ref:REF.adasoc,done:S=>(S.given.d50??S.given.glucagon)!=null},
+  {t:"Infusión de dextrosa 10 %",d:"Las sulfonilureas causan hipoglucemia prolongada y recurrente.",ref:REF.adasoc,done:S=>S.given.d10!=null},
+  {t:"Octreotida 50 µg SC",d:"Bloquea la liberación de insulina estimulada por la sulfonilurea.",ref:REF.adasoc,done:S=>S.given.octreotida!=null},
+  {t:"Observación ≥24 h y suspender la sulfonilurea",d:"Riesgo de recurrencia, sobre todo con ERC.",ref:REF.adasoc,done:S=>S.given.uci!=null},
+ ],
+ exam:{conc:S=>S.v.gcs<12?"Confusa, responde con palabras inapropiadas. Glasgow 10.":S.v.gcs<15?`Somnolienta pero responde. Glasgow ${S.v.gcs}.`:"Alerta y orientada. Glasgow 15.",
+  piel:S=>S.v.glu<60?"Diaforesis profusa, piel fría y pálida.":"Piel tibia y seca.",
+  cuello:()=>"Sin hallazgos.",torax:()=>"Taquicárdica, pulmones limpios.",abd:()=>"Blando, no doloroso."},
+ quote:S=>S.v.glu<55?["Esta mañana no quiso desayunar, pero tomó su pastilla de la diabetes.","su hija"]:["¿Qué hago aquí? Me siento muy cansada.",""],
+ chips:S=>[S.v.glu<55?["Confusa","b"]:["Alerta"],S.v.glu<60&&["Diaforética","w"],["Glibenclamida","w"],["ERC 3b"]],
+ skin:S=>S.v.glu<60?"pale":"normal",sweat:S=>S.v.glu<60,
+},
+{id:"tormenta",cat:"Tiroides",dx:"Tormenta tiroidea",title:"Fiebre que no cede.",
+ pt:{n:"Camila Torres",age:29,kg:58,hair:"#2A1D17"},
+ hx:"Graves sin tratamiento. Neumonía hace 3 días; hoy fiebre alta, agitación y palpitaciones.",
+ hxFull:[["Antecedentes","Diagnóstico de Graves hace un año; abandonó el metimazol a los dos meses."],["Enfermedad actual","Tos y fiebre por neumonía hace 3 días. Hoy, agitación, temblor, diarrea y palpitaciones."],["Medicación","Ninguna."],["Alergias","Ninguna conocida."]],
+ init:{fc:158,pas:148,pad:64,fr:26,spo2:94,temp:40.2,glu:168,na:137,k:3.8,tsh:0.01,t4l:6.8,ast:96,wbc:14.2},
+ labs:["tsh","t4l","glu","na","k","ast","wbc"],ecg:()=>({af:true}),
+ lim:{fc:[72,200],temp:[36.6,42],pas:[95,170],spo2:[85,99]},
+ drift:S=>S.flags.thion?{temp:S.flags.ster?-0.003:-0.001,fc:S.flags.ster?-0.03:0}:{temp:0.0015,fc:0.02},
+ J:{
+  propranolol:S=>(S.lastAt.propranolol!=null&&S.t-S.lastAt.propranolol<240)?okk("Dosis repetida antes de 4 h.",{fx:[E("fc",-15,40)]}):good("Correcto: controla los síntomas adrenérgicos y a dosis altas reduce la conversión de T4 a T3.",{fx:[E("fc",-40,40)]}),
+  esmolol:good("Buena opción titulable en inestabilidad o asma leve."),
+  ptu:S=>{S.flags.thion=true; if(S.flags.thionAt==null) S.flags.thionAt=S.t; return good("PTU de elección en la tormenta: bloquea la síntesis y la conversión periférica de T4 a T3.",{fx:[E("t4l",-1.2,240)]});},
+  metimazol:S=>{S.flags.thion=true; if(S.flags.thionAt==null) S.flags.thionAt=S.t; return okk("Válido, aunque el PTU además bloquea la conversión periférica de T4 a T3.",{fx:[E("t4l",-0.9,240)]});},
+  lugol:S=>!S.flags.thion?bad("Sin tionamida previa, el yodo sirve de sustrato para fabricar más hormona.",{fx:[E("t4l",0.8,60),E("fc",8,30)]}):S.t-S.flags.thionAt<60?okk("Idealmente al menos 1 h después de la tionamida.",{fx:[E("t4l",-1.2,240)]}):good("Correcto: el yodo frena la liberación de hormona (efecto Wolff-Chaikoff).",{fx:[E("t4l",-1.8,240)]}),
+  hidrocortisona:S=>{S.flags.ster=true;return good("Bloquea la conversión de T4 a T3 y cubre una insuficiencia suprarrenal relativa.",{fx:[E("pas",6,60)]});},
+  dexametasona:S=>{S.flags.ster=true;return good("Alternativa válida a la hidrocortisona.");},
+  paracetamol:good("Antipirético de elección.",{fx:[E("temp",-0.9,60)]}),
+  aspirina:bad("Desplaza la T4 de su proteína transportadora y aumenta la hormona libre.",{fx:[E("t4l",0.5,30),E("fc",8,30)]}),
+  ceftriaxona:good("Trata el desencadenante: la neumonía."),
+  ssn:okk("Útil para reponer pérdidas por fiebre y diarrea.",{fx:[E("pas",4,60)]}),
+  enfriamiento:good("Correcto como complemento de los antipiréticos."),
+  oxigeno:S=>S.v.spo2<=94?good("SpO₂ 94 %: oxígeno para mantener >94 %."):neu("Saturación adecuada: el oxígeno no es imprescindible."),
+ },
+ checks(){},
+ goal:S=>S.v.fc<110&&S.v.temp<38.5&&S.flags.thion&&S.flags.ster,goalText:"Tormenta controlada: FC <110 y temperatura <38,5 °C.",
+ steps:[
+  {t:"β-bloqueante",d:"Propranolol 60–80 mg c/4 h o esmolol IV.",ref:REF.ata16,done:S=>(S.given.propranolol??S.given.esmolol)!=null},
+  {t:"Tionamida: PTU de elección",d:"500–1000 mg de carga y luego 250 mg c/4 h.",ref:REF.ata16,done:S=>S.flags.thion},
+  {t:"Yodo al menos 1 h después",d:"Lugol o yoduro potásico tras la tionamida.",ref:REF.ata16,done:S=>S.lastAt.lugol!=null&&S.flags.thionAt!=null&&S.lastAt.lugol-S.flags.thionAt>=60},
+  {t:"Glucocorticoide",d:"Hidrocortisona 100 mg IV c/8 h.",ref:REF.ata16,done:S=>S.flags.ster},
+  {t:"Paracetamol y enfriamiento, sin aspirina",d:"Los salicilatos aumentan la T4 libre.",ref:REF.ata16,rev:true,done:S=>S.given.paracetamol!=null&&S.given.aspirina==null},
+  {t:"Trata el desencadenante",d:"Infección, cirugía, parto o yodo.",ref:REF.ata16,done:S=>S.given.ceftriaxona!=null},
+ ],
+ exam:{conc:S=>S.v.temp>39?"Agitada, inquieta, orientada a ratos.":"Más tranquila, orientada.",
+  piel:S=>S.v.temp>38.5?"Caliente y húmeda, diaforesis profusa. Temblor fino distal.":"Tibia. Temblor leve.",
+  cuello:()=>"Bocio difuso con soplo tiroideo. Exoftalmos bilateral.",
+  torax:()=>"Crepitantes en base derecha. Ruidos cardíacos arrítmicos.",
+  abd:()=>"Dolor leve en hipocondrio derecho. Ictericia conjuntival leve."},
+ quote:S=>S.v.fc>120?["No puedo quedarme quieta, siento el corazón en la garganta.",""]:["Ya no siento tanto calor.",""],
+ chips:S=>[S.v.temp>39?["Agitada","b"]:["Alerta"],S.v.temp>38.5&&["Febril","b"],["Exoftalmos"],["Bocio"],S.v.fc>110&&["FA rápida","w"]],
+ skin:S=>S.v.temp>38.5?"flushed":"normal",sweat:S=>S.v.temp>38.5,
+},
+{id:"mixedema",cat:"Tiroides",dx:"Coma mixedematoso",title:"Frío en pleno verano.",
+ pt:{n:"Elena Castro",age:78,kg:60,hair:"#CFC8C1"},
+ hx:"Hipotiroidismo; dejó la levotiroxina hace meses. Hoy no despertaba.",
+ hxFull:[["Antecedentes","Hipotiroidismo por Hashimoto, HTA, insuficiencia cardíaca leve."],["Enfermedad actual","Varios meses sin levotiroxina. Una semana de tos. Hoy, estupor y piel fría."],["Medicación","Levotiroxina 100 µg (abandonada), furosemida 20 mg."],["Alergias","Ninguna conocida."]],
+ init:{fc:46,pas:88,pad:56,fr:9,spo2:87,temp:33.6,glu:64,na:123,ph:7.26,pco2:64,tsh:72,t4l:0.12,cort:14,creat:1.3,gcs:9},
+ labs:["tsh","t4l","na","glu","ph","pco2","cort","creat"],
+ ecg:S=>({lowV:!(S.flags.levoAt!=null&&S.t-S.flags.levoAt>720)}),
+ lim:{temp:[30,37],fc:[35,92],spo2:[70,99],pco2:[36,90],pas:[55,130]},
+ drift:S=>S.flags.intub?{temp:-0.001}:{temp:-0.0015,spo2:-0.006,pco2:0.01,gcs:-0.001},
+ post(S){const v=S.v; v.ph=7.40-(v.pco2-40)*0.0058; if(S.flags.intub) v.fr=16;},
+ J:{
+  hidrocortisona:S=>{S.flags.hc=true;return good("Correcto: antes de la hormona tiroidea, por posible insuficiencia suprarrenal asociada.",{fx:[E("pas",8,60)]});},
+  levo_iv:S=>{S.flags.levoAt=S.t; const fx=[E("temp",2.2,720,60),E("fc",22,720,60),E("gcs",5,720,60),E("na",5,1440,60),E("pas",12,720,60)]; return S.flags.hc?good("Levotiroxina IV 200–400 µg de carga: tratamiento de fondo.",{fx}):okk("Da primero hidrocortisona: la levotiroxina acelera el metabolismo del cortisol y puede precipitar una crisis suprarrenal.",{fx});},
+  d50:S=>S.v.glu<70?good("Corrige la hipoglucemia."):neu("La glucosa ya es normal."),
+  d5:good("Aporte de glucosa adecuado."),
+  ssn:okk("Con cautela: riesgo de sobrecarga con función cardíaca deprimida.",{fx:[E("pas",6,60)]}),
+  ssh3:neu("La hiponatremia mejora con hormona tiroidea; la hipertónica solo si hay convulsiones."),
+  noradrenalina:okk("Puede necesitarse, pero la hipotensión responde sobre todo a la hormona tiroidea y al glucocorticoide."),
+  ceftriaxona:good("Trata el desencadenante: la neumonía."),
+  oxigeno:okk("Mejora la saturación, pero la hipercapnia indica hipoventilación: necesita soporte ventilatorio."),
+  intubacion:S=>{S.flags.intub=true;return good("Correcto: hay hipoventilación con hipercapnia y estupor.",{fx:[E("spo2",Math.max(0,97-S.v.spo2),15),E("pco2",-22,90)]});},
+  cal_pas:good("Correcto: calentamiento pasivo y gradual."),
+  cal_act:bad("El calentamiento activo produce vasodilatación periférica y colapso circulatorio."),
+ },
+ checks(){},
+ goal:S=>S.v.temp>=35&&S.v.spo2>=92&&S.v.pco2<50&&S.flags.hc&&S.flags.levoAt!=null,goalText:"Estabilizada: temperatura ≥35 °C y ventilación corregida.",
+ steps:[
+  {t:"Soporte ventilatorio",d:"pCO₂ 64 y estupor: intubación y ventilación mecánica.",ref:REF.ata14,done:S=>S.flags.intub},
+  {t:"Hidrocortisona antes de la levotiroxina",d:"100 mg IV c/8 h hasta descartar insuficiencia suprarrenal.",ref:REF.ata14,done:S=>S.flags.hc&&(S.given.levo_iv==null||S.given.hidrocortisona<=S.given.levo_iv)},
+  {t:"Levotiroxina IV 200–400 µg",d:"Luego 1,6 µg/kg/día; dosis menores en cardiópatas.",ref:REF.ata14,done:S=>S.flags.levoAt!=null},
+  {t:"Calentamiento pasivo",d:"El calentamiento activo provoca colapso.",ref:REF.ata14,rev:true,done:S=>S.given.cal_pas!=null&&S.given.cal_act==null},
+  {t:"Glucosa y desencadenante",d:"Corrige la hipoglucemia y trata la infección.",ref:REF.ata14,done:S=>S.given.ceftriaxona!=null&&(S.given.d50??S.given.d5)!=null},
+ ],
+ exam:{conc:S=>`${S.v.gcs<12?"Estuporosa":"Somnolienta"}. Glasgow ${Math.round(S.v.gcs)}.`,
+  piel:()=>"Fría, seca, pálido-amarillenta. Edema sin fóvea en párpados y manos. Cola de cejas escasa.",
+  cuello:()=>"Sin bocio palpable. Voz ronca según la familia.",
+  torax:S=>S.flags.intub?"Ventilación mecánica. Crepitantes en base izquierda. Ruidos cardíacos apagados.":"Bradipnea superficial. Crepitantes en base izquierda. Ruidos cardíacos apagados.",
+  abd:()=>"Distendido, ruidos disminuidos (íleo)."},
+ quote:S=>S.v.gcs<12?["Dejó la pastilla de la tiroides hace meses. Hoy no despertaba.","su hija"]:["…tengo frío…",""],
+ chips:S=>[S.v.gcs<12?["Estupor","b"]:["Somnolienta","w"],S.v.temp<35&&["Hipotermia","b"],S.v.fc<55&&["Bradicardia","w"],!S.flags.intub&&["Hipoventilación","b"]],
+ skin:()=>"myx",
+},
+{id:"addison",cat:"Suprarrenal",dx:"Crisis suprarrenal",title:"Una presión que no sube.",
+ pt:{n:"Martín Gómez",age:45,kg:72,hair:"#2C211B"},
+ hx:"Semanas de cansancio y mareo al pararse. Gastroenteritis desde hace 3 días.",
+ hxFull:[["Antecedentes","Vitiligo. Hipotiroidismo autoinmune en tratamiento."],["Enfermedad actual","Dos meses de astenia, pérdida de 6 kg y deseo de sal. Tres días de vómitos y diarrea; hoy mareo intenso y dolor abdominal."],["Medicación","Levotiroxina 75 µg."],["Alergias","Ninguna conocida."]],
+ init:{fc:128,pas:74,pad:42,fr:21,spo2:97,temp:38.1,glu:61,na:126,k:6.1,creat:1.8,cort:2.1,acth:890},
+ labs:["glu","na","k","creat","cort","acth"],delay:{cort:180,acth:240},
+ lim:{pas:[45,128],pad:[25,80],fc:[72,170],glu:[20,180]},
+ drift:S=>S.flags.hc?{}:{pas:-0.06,pad:-0.03,fc:0.03,glu:-0.06},
+ post(S){const v=S.v; v.fr=16+Math.max(0,100-v.pas)*0.2;},
+ J:{
+  hidrocortisona:S=>{S.flags.hc=true;return good("Correcto: 100 mg IV en bolo. A esta dosis también cubre el efecto mineralocorticoide.",{fx:[E("pas",28,90),E("pad",16,90),E("fc",-20,120),E("glu",30,90),E("k",-1.2,360),E("na",5,720),E("temp",-0.6,120)]});},
+  dexametasona:S=>{S.flags.dex=true;return okk("No interfiere con el cortisol si quieres hacer la prueba después, pero no tiene efecto mineralocorticoide. Prefiere hidrocortisona.",{fx:[E("pas",16,90),E("pad",8,90),E("glu",20,90)]});},
+  ssn:good("Correcto: 1 L en la primera hora y luego según respuesta.",{fx:[E("pas",10,60),E("pad",5,60),E("fc",-6,60),E("na",1.5,60),E("creat",-0.15,60)]}),
+  d50:S=>S.v.glu<70?good("Corrige la hipoglucemia."):neu("La glucosa ya es normal."),
+  d5:good("Aporte de glucosa adecuado mientras actúa el glucocorticoide.",{inf:()=>({glu:0.2})}),
+  noradrenalina:S=>S.flags.hc?okk("Puede ayudar, pero el shock suele responder a hidrocortisona y volumen."):okk("Sin glucocorticoide el shock responde mal a los vasopresores.",{inf:S2=>({pas:0.01*Math.max(0,95-S2.v.pas)})}),
+  fludro:neu("No es necesaria en la fase aguda: con más de 50 mg/día de hidrocortisona ya hay efecto mineralocorticoide."),
+  gluc_ca:okk("Estabiliza la membrana si hay cambios ECG por hiperpotasemia; la causa se corrige con hidrocortisona y volumen."),
+  ins_iv:bad("Hay hipoglucemia: la insulina está contraindicada."),
+  ins_iv_low:bad("Hay hipoglucemia: la insulina está contraindicada."),
+  acth_test:bad("En shock no se espera: se toma cortisol y ACTH y se trata de inmediato."),
+  educa:good("Dosis de estrés en enfermedad, hidrocortisona inyectable de emergencia y tarjeta de identificación."),
+ },
+ checks(){},
+ goal:S=>S.v.pas>=95&&S.v.glu>=70&&S.flags.hc,goalText:"Hemodinamia recuperada tras hidrocortisona.",
+ steps:[
+  {t:"Acceso IV y muestra de cortisol y ACTH",d:"Sin esperar el resultado para tratar.",ref:REF.es16,done:S=>S.iv},
+  {t:"Hidrocortisona 100 mg IV",d:"Luego 200 mg/24 h en infusión o 50 mg c/6 h.",ref:REF.es16,done:S=>S.flags.hc},
+  {t:"SSN 0,9 % 1 L en la primera hora",d:"Corrige la hipovolemia y la hiponatremia.",ref:REF.es16,done:S=>S.cnt.ssn>0},
+  {t:"Corrige la hipoglucemia",d:"Dextrosa IV.",ref:REF.es16,done:S=>(S.given.d50??S.given.d5)!=null},
+  {t:"Educación y prevención",d:"Dosis de estrés y kit de emergencia antes del alta.",ref:REF.es16,done:S=>S.given.educa!=null},
+ ],
+ exam:{conc:S=>S.v.pas<85?"Somnoliento, responde a la voz.":"Despierto, orientado.",
+  piel:()=>"Hiperpigmentación en pliegues palmares, encías y cicatrices. Mucosas secas.",
+  cuello:()=>"Yugulares planas.",torax:()=>"Taquicárdico, pulmones limpios.",abd:()=>"Dolor abdominal difuso sin defensa."},
+ quote:S=>S.v.pas<90?["Llevo semanas cansado y mareado al pararme. Ahora no paro de vomitar.",""]:["Ya no me mareo tanto.",""],
+ chips:S=>[S.v.pas<90?["Hipotenso","b"]:["Hemodinamia estable"],["Hiperpigmentación","w"],["Vómitos"],["Deseo de sal"]],
+ skin:()=>"hyper",
+},
+{id:"feo",cat:"Suprarrenal",dx:"Crisis por feocromocitoma",title:"La cabeza a punto de explotar.",
+ pt:{n:"Andrés Rojas",age:38,kg:70,hair:"#1F1915"},
+ hx:"Episodios de cefalea, sudor y palpitaciones. Empeoró tras metoclopramida por náuseas.",
+ hxFull:[["Antecedentes","HTA de difícil control desde hace un año. Episodios de cefalea, sudoración y palpitaciones."],["Enfermedad actual","Le administraron metoclopramida por náuseas; a los 20 min, cefalea intensa y palpitaciones."],["Medicación","Amlodipino 10 mg."],["Alergias","Ninguna conocida."]],
+ init:{fc:132,pas:228,pad:128,fr:22,spo2:96,temp:37.6,glu:188,k:3.9,creat:1.1,meta:2140},
+ labs:["glu","k","creat","meta"],delay:{meta:240},
+ lim:{pas:[80,252],pad:[45,145],fc:[60,170]},
+ drift:S=>(S.flags.alpha||S.flags.cal)?{}:{pas:0.008},
+ J:{
+  fentolamina:S=>{S.flags.alpha=true; if(S.flags.alphaAt==null) S.flags.alphaAt=S.t; return good("Correcto: α-bloqueo IV de acción corta, de elección en la crisis.");},
+  nicardipino:S=>{S.flags.cal=true;return good("Buen complemento para mantener la PA tras el α-bloqueo.");},
+  doxazosina:S=>{S.flags.alpha=true; if(S.flags.alphaAt==null) S.flags.alphaAt=S.t; return okk("Es el α-bloqueo de preparación preoperatoria (10–14 días). En la crisis se usa fentolamina IV.");},
+  propranolol:S=>!(S.flags.alpha)?bad("β-bloqueo sin α previo: el estímulo α queda sin oposición y la PA sube.",{fx:[E("pas",20,10),E("pad",10,10),E("fc",-12,20)]}):good("Correcto: β-bloqueo solo después del α para controlar la taquicardia.",{fx:[E("fc",-30,40)]}),
+  esmolol:S=>!(S.flags.alpha)?bad("β-bloqueo sin α previo: el estímulo α queda sin oposición.",{fx:[E("pas",18,10),E("pad",8,10)]}):good("Correcto tras el α-bloqueo."),
+  labetalol:S=>!(S.flags.alpha)?okk("Su efecto β predomina sobre el α (7:1): puede subir la PA. Prefiere α-bloqueo puro.",{fx:[E("pas",-6,10),E("fc",-10,10)]}):okk("Aceptable tras el α-bloqueo."),
+  ssn:S=>(S.flags.alpha||S.flags.cal)?good("Correcto: expande el volumen contraído tras la vasodilatación.",{fx:[E("pas",6,60)]}):okk("El volumen está contraído, pero primero controla la PA."),
+  furosemida:bad("El paciente tiene volumen contraído; el diurético empeora la hipotensión tras el α-bloqueo."),
+  interconsulta:good("Cirugía tras 10–14 días de α-bloqueo y repleción de volumen."),
+ },
+ checks(S){if(S.v.pas>240) once(S,"pa240","bad","PA >240 mmHg: riesgo de hemorragia cerebral."); if(S.v.pas<90) once(S,"hipoTA","ok","Hipotensión tras la vasodilatación: repón volumen.");},
+ goal:S=>S.v.pas<160&&S.v.fc<110&&(S.flags.alpha||S.flags.cal),goalText:"Crisis controlada: PAS <160 y FC <110.",
+ steps:[
+  {t:"Acceso IV y monitorización",d:"Monitor continuo; suspende la metoclopramida.",ref:REF.es14,done:S=>S.iv},
+  {t:"α-bloqueo primero: fentolamina IV",d:"Bolos de 1–5 mg hasta controlar la PA.",ref:REF.es14,done:S=>S.given.fentolamina!=null},
+  {t:"Nicardipino si persiste la HTA",d:"Infusión titulable como complemento.",ref:REF.es14,done:S=>S.given.nicardipino!=null},
+  {t:"β-bloqueo solo después del α",d:"Para la taquicardia residual.",ref:REF.es14,done:S=>{const b=Math.max(S.lastAt.propranolol??-1,S.lastAt.esmolol??-1);return b>=0&&S.flags.alphaAt!=null&&b>=S.flags.alphaAt;}},
+  {t:"Volumen y plan quirúrgico",d:"Repleción de volumen y cirugía tras 10–14 días de α-bloqueo.",ref:REF.es14,done:S=>S.given.interconsulta!=null},
+ ],
+ exam:{conc:()=>"Alerta, ansioso. Cefalea pulsátil intensa.",piel:S=>S.v.pas>170?"Pálido, sudoroso, frío distal.":"Coloración normal, menos sudoroso.",
+  cuello:()=>"Sin hallazgos.",torax:()=>"Taquicárdico; pulmones limpios.",abd:()=>"Sin masas palpables. Dolor leve en flanco izquierdo."},
+ quote:S=>S.v.pas>170?["Me late la cabeza como si fuera a explotar. Me pasa a veces, pero nunca así.",""]:["Ya me baja el dolor de cabeza.",""],
+ chips:S=>[S.v.pas>170&&["Cefalea intensa","b"],S.v.pas>170&&["Diaforesis","w"],["Palidez"],["Tras metoclopramida","w"]],
+ skin:S=>S.v.pas>170?"pale":"normal",sweat:S=>S.v.pas>170,
+},
+{id:"hiperca",cat:"Calcio y sodio",dx:"Hipercalcemia maligna",title:"Piedras, huesos y quejidos.",
+ pt:{n:"Jorge Herrera",age:66,kg:74,hair:"#B9B2AA"},
+ hx:"Carcinoma epidermoide de pulmón. Una semana de cansancio, poliuria, estreñimiento y confusión.",
+ hxFull:[["Antecedentes","Tabaquismo 45 paquetes-año. Carcinoma epidermoide de pulmón diagnosticado hace 2 meses."],["Enfermedad actual","Una semana de astenia, sed, poliuria y estreñimiento. Hoy, somnolencia y confusión."],["Medicación","Hidroclorotiazida 25 mg, tramadol."],["Alergias","Ninguna conocida."]],
+ init:{fc:104,pas:102,pad:64,fr:18,spo2:95,temp:36.9,glu:98,ca:15.1,alb:3.6,pth:6,pthrp:9.4,p:2.7,creat:2.0,na:141,k:3.6,gcs:12},
+ labs:["ca","alb","cacorr","pth","pthrp","p","creat","na","k"],
+ lim:{pas:[70,135],pad:[40,85],fc:[70,140],creat:[0.8,6]},
+ drift:()=>({ca:0.0015,pas:-0.01,creat:0.0004}),
+ post(S){const v=S.v,c=v.ca+0.8*(4-v.alb); v.gcs=c>14.5?12:c>13?13:c>12?14:15;},
+ J:{
+  ssn:S=>(S.cnt.ssn||0)<2?good("Correcto: la hipercalcemia causa diuresis osmótica y deshidratación; el volumen aumenta la calciuria.",{fx:[E("pas",12,60),E("pad",6,60),E("fc",-8,60),E("ca",-0.4,120),E("creat",-0.25,120)]}):okk("Pasa a infusión de 200–300 mL/h y vigila sobrecarga.",{fx:[E("ca",-0.15,120)]}),
+  ssn_mant:good("Correcto: 200–300 mL/h para mantener diuresis de 100–150 mL/h.",{inf:S=>({ca:-0.004,creat:-0.0008,pas:S.v.pas<115?0.01:0})}),
+  calcitonina:S=>(S.cnt.calcitonina||0)<2?good("Correcto: actúa en horas mientras llega el efecto del bifosfonato. Taquifilaxia a las 48 h."):okk("Efecto decreciente por taquifilaxia."),
+  zoledronato:good("Correcto: 4 mg IV. Efecto máximo en 2–4 días; ajusta la velocidad si hay deterioro renal."),
+  denosumab:okk("Alternativa si hay insuficiencia renal grave o hipercalcemia refractaria a bifosfonatos."),
+  furosemida:S=>!S.cnt.ssn?bad("Sin reponer volumen agrava la deshidratación y la falla renal.",{fx:[E("pas",-10,30),E("creat",0.3,120),E("ca",0.2,60)]}):okk("Solo si hay sobrecarga de volumen; no forma parte del tratamiento estándar."),
+  hidrocortisona:neu("Útil en linfomas, granulomatosis o exceso de vitamina D; no en la hipercalcemia por PTHrP."),
+  dexametasona:neu("Útil en linfomas, granulomatosis o exceso de vitamina D; no en la hipercalcemia por PTHrP."),
+  calcitriol:bad("Aumenta la absorción de calcio: empeora la hipercalcemia."),
+  ca_vo:bad("Aporta más calcio."),gluc_ca:bad("Aporta más calcio."),ca_inf:bad("Aporta más calcio."),
+  interconsulta:good("Oncología: el control duradero depende de tratar la neoplasia."),
+ },
+ checks(){},
+ goal:S=>{const v=S.v;return v.ca+0.8*(4-v.alb)<12&&v.gcs>=14;},goalText:"Calcio corregido <12 mg/dL y paciente despierto.",
+ steps:[
+  {t:"Acceso IV",d:"Suspende la tiazida y el calcio de la dieta.",ref:REF.es23,done:S=>S.iv},
+  {t:"SSN 0,9 %: bolo y 200–300 mL/h",d:"Restaurar volumen es la primera medida.",ref:REF.es23,done:S=>S.cnt.ssn>0&&S.given.ssn_mant!=null},
+  {t:"Calcitonina 4 UI/kg",d:"Efecto rápido (4–6 h), pero transitorio.",ref:REF.es23,done:S=>S.given.calcitonina!=null},
+  {t:"Ácido zoledrónico 4 mg IV",d:"Tratamiento de fondo: efecto en 2–4 días.",ref:REF.es23,done:S=>S.given.zoledronato!=null},
+  {t:"Furosemida solo con sobrecarga",d:"No se usa de rutina.",ref:REF.es23,rev:true,done:S=>S.goalAt!=null&&!(S.given.furosemida!=null&&S.given.furosemida<(S.given.ssn??1e9))},
+  {t:"Trata la neoplasia",d:"Interconsulta a oncología.",ref:REF.es23,done:S=>S.given.interconsulta!=null},
+ ],
+ exam:{conc:S=>`${S.v.gcs<14?"Somnoliento, bradipsíquico":"Despierto, orientado"}. Glasgow ${S.v.gcs}.`,piel:()=>"Mucosas secas.",
+  cuello:()=>"Adenopatía supraclavicular derecha dura.",torax:()=>"Hipoventilación en el vértice derecho.",abd:()=>"Estreñimiento de 5 días; dolor leve difuso."},
+ quote:S=>S.v.gcs<14?["Estoy muy cansado, orino a cada rato y llevo días estreñido.",""]:["Me siento más despierto.",""],
+ chips:S=>[S.v.gcs<14?["Somnoliento","w"]:["Alerta"],["Poliuria"],["Estreñimiento"],["Ca de pulmón","w"]],
+ skin:()=>"normal",
+},
+{id:"hipoca",cat:"Calcio y sodio",dx:"Hipocalcemia posquirúrgica",title:"Hormigueo tras la cirugía.",
+ pt:{n:"Sofía Navarro",age:41,kg:63,hair:"#5A3A26"},
+ hx:"Tiroidectomía total ayer por Graves. Hoy hormigueo en la boca y calambres en las manos.",
+ hxFull:[["Antecedentes","Enfermedad de Graves con bocio grande; tiroidectomía total hace 24 h."],["Enfermedad actual","Parestesias periorales y en dedos desde la mañana; calambres en manos."],["Medicación","Levotiroxina 100 µg desde hoy."],["Alergias","Ninguna conocida."]],
+ init:{fc:96,pas:128,pad:78,fr:20,spo2:97,temp:36.8,glu:94,ca:6.8,alb:3.9,mg:1.3,p:5.1,pth:4,k:4.1},
+ labs:["ca","alb","cacorr","mg","p","pth","k"],
+ lim:{ca:[4.5,10.4],mg:[0.8,2.6]},
+ drift:S=>({ca:S.v.mg<1.6?-0.002:-0.0008}),
+ J:{
+  gluc_ca:S=>(S.cnt.gluc_ca||0)<3?good("Correcto: 1–2 g de gluconato en 10–20 min para síntomas o QT prolongado."):okk("Bolos repetidos: pasa a infusión continua."),
+  ca_inf:good("Correcto: infusión continua mientras actúan el calcitriol y el calcio oral."),
+  mg:S=>{S.flags.mg=true;return good("Correcto: sin magnesio la PTH no se secreta ni actúa, y la hipocalcemia no se corrige.");},
+  ca_vo:good("Correcto: calcio oral para la transición."),
+  calcitriol:good("Correcto: sin PTH, el riñón no activa la vitamina D; se usa la forma activa."),
+  furosemida:bad("Aumenta la calciuria."),
+  bicarb:bad("La alcalosis reduce el calcio iónico."),
+ },
+ checks(S){const v=S.v,c=v.ca+0.8*(4-v.alb); if(c<6.0) once(S,"laringo","bad","Estridor inspiratorio: laringoespasmo por hipocalcemia."); if(c<5.5) fail(S,"Laringoespasmo con obstrucción de la vía aérea.");},
+ goal:S=>{const v=S.v;return v.ca+0.8*(4-v.alb)>=7.8&&v.mg>=1.7&&S.given.calcitriol!=null;},goalText:"Calcio ≥7,8 con magnesio corregido y calcitriol iniciado.",
+ steps:[
+  {t:"Acceso IV y ECG",d:"Busca QT prolongado; monitor continuo.",ref:REF.ese15,done:S=>S.iv},
+  {t:"Gluconato de calcio 10 % IV",d:"1–2 g en 10–20 min si hay síntomas o QT largo.",ref:REF.ese15,done:S=>S.given.gluc_ca!=null},
+  {t:"Corrige el magnesio",d:"Sulfato de magnesio 2 g IV.",ref:REF.ese15,done:S=>S.given.mg!=null},
+  {t:"Infusión de calcio",d:"0,5–1,5 mg/kg/h de calcio elemental.",ref:REF.ese15,done:S=>S.given.ca_inf!=null},
+  {t:"Calcitriol y calcio oral",d:"Base del tratamiento del hipoparatiroidismo.",ref:REF.ese15,done:S=>S.given.calcitriol!=null&&S.given.ca_vo!=null},
+ ],
+ exam:{conc:()=>"Alerta, ansiosa.",piel:S=>{const c=S.v.ca+0.8*(4-S.v.alb);return c<7.5?"Parestesias periorales y distales. Signo de Trousseau positivo.":"Parestesias leves. Trousseau negativo.";},
+  cuello:S=>{const c=S.v.ca+0.8*(4-S.v.alb);return "Herida de tiroidectomía limpia. "+(c<7.5?"Signo de Chvostek positivo.":"Chvostek negativo.");},
+  torax:S=>{const c=S.v.ca+0.8*(4-S.v.alb);return c<6.3?"Estridor inspiratorio leve.":"Sin estridor. Pulmones limpios.";},abd:()=>"Sin hallazgos."},
+ quote:S=>{const c=S.v.ca+0.8*(4-S.v.alb);return c<7.5?["Siento hormigueo en la boca y se me acalambran las manos.",""]:["Ya casi no tengo hormigueo.",""];},
+ chips:S=>{const c=S.v.ca+0.8*(4-S.v.alb);return [c<7.5&&["Parestesias","w"],c<7.5&&["Chvostek +","b"],c<7.5&&["Trousseau +","b"],c<8&&["QTc largo","w"],c>=7.5&&["Sin tetania"]];},
+ skin:()=>"normal",
+},
+{id:"siadh",cat:"Calcio y sodio",dx:"Hiponatremia grave por SIADH",title:"Una convulsión inesperada.",
+ pt:{n:"Patricia Silva",age:58,kg:60,hair:"#3A2C25"},
+ hx:"Fumadora. Días de cefalea y náuseas; hoy convulsionó en la sala de espera.",
+ hxFull:[["Antecedentes","Tabaquismo 40 paquetes-año. Masa pulmonar central en estudio."],["Enfermedad actual","Una semana de cefalea, náuseas y lentitud. Hoy, crisis tónico-clónica de 2 min; ahora posictal."],["Medicación","Ninguna."],["Alergias","Ninguna conocida."]],
+ init:{fc:98,pas:132,pad:80,fr:18,spo2:95,temp:36.7,na:113,k:4.0,glu:102,creat:0.6,sosm:238,uosm:540,una:62,gcs:11},
+ labs:["na","k","glu","creat","sosm","uosm","una"],
+ /* el descenso basal se suspende mientras un bolo hipertónico está actuando */
+ drift:S=>({na:S.given.restriccion!=null?0.003:S.fx.some(e=>e.v==="na"&&e.rate>0)?0:-0.001}),
+ post(S){const v=S.v; v.sosm=2*v.na+12; v.gcs=v.na<115?11:v.na<117?13:v.na<119?14:15;},
+ J:{
+  ssh3:S=>S.v.na-113>=NA_GOAL?okk("Ya subiste 4–6 mEq/L: suficiente para revertir los síntomas. Más bolos arriesgan la sobrecorrección."):good("Correcto: 150 mL de SSH 3 % en 20 min; controla el Na y repite hasta 2 veces."),
+  ssn:bad("En SIADH con orina concentrada, el sodio se excreta y el agua se retiene: la hiponatremia puede empeorar.",{fx:[E("na",-0.8,120)]}),
+  tolvaptan:bad("No en hiponatremia sintomática grave: acción impredecible y riesgo de sobrecorrección."),
+  desmopresina:S=>S.v.na-113>=8?good("Rescate correcto: DDAVP frena la acuaresis y evita seguir subiendo.",{fx:[]}):neu("Solo se usa para frenar una sobrecorrección."),
+  d5:S=>S.v.na-113>8?good("Relowering: agua libre para bajar el Na tras una sobrecorrección.",{fx:[E("na",-2,120)]}):bad("El agua libre empeora la hiponatremia.",{fx:[E("na",-1.5,60)]}),
+  lorazepam:okk("Controla la convulsión, pero la causa es la hiponatremia: la SSH 3 % es lo prioritario."),
+  furosemida:neu("Con aporte de sal puede usarse en el manejo crónico; no es el tratamiento de urgencia."),
+  restriccion:good("Base del manejo crónico del SIADH; sola es insuficiente con síntomas graves."),
+  uci:good("Monitorización con Na cada 2–4 h."),
+  interconsulta:good("Estudio de la masa pulmonar: probable carcinoma de células pequeñas."),
+ },
+ checks(S){const v=S.v,dn=v.na-113; if(S.t>=30&&v.na<115&&!S.given.ssh3) once(S,"seiz","bad","Nueva convulsión tónico-clónica: el sodio sigue por debajo de 115.");
+  if(S.given.desmopresina!=null&&dn>=8) S.fx=S.fx.filter(e=>!(e.v==="na"&&e.rate>0));
+  if(dn>8&&S.t<1440) once(S,"over8","ok","El Na subió más de 8 mEq/L: frena la corrección (riesgo de desmielinización).");
+  if(dn>10&&S.t<1440) fail(S,"Sobrecorrección >10 mEq/L en 24 h: riesgo de desmielinización osmótica.");},
+ goal:S=>S.v.na-113>=NA_GOAL&&S.v.gcs>=14,goalText:"Na +5 mEq/L y síntomas graves revertidos.",
+ steps:[
+  {t:"Acceso IV y monitorización",d:"Vía aérea protegida tras la convulsión.",ref:REF.eu14,done:S=>S.iv},
+  {t:"SSH 3 % 150 mL en 20 min",d:"Se puede repetir hasta dos veces.",ref:REF.eu14,done:S=>S.given.ssh3!=null},
+  {t:"Controla el Na tras cada bolo",d:"Objetivo: +5 mEq/L en la primera hora.",ref:REF.eu14,done:S=>S.given.ssh3!=null&&S.labs.some(l=>l.t>S.given.ssh3)},
+  {t:"Detén los bolos; tope de 10 mEq/L en 24 h",d:"8 mEq/L si hay alto riesgo de desmielinización.",ref:REF.eu14,rev:true,done:S=>S.goalAt!=null&&S.v.na-113<=10},
+  {t:"Restricción hídrica y estudio de la causa",d:"Busca la neoplasia pulmonar.",ref:REF.eu14,done:S=>S.given.restriccion!=null},
+ ],
+ exam:{conc:S=>S.v.gcs<=11?"Posictal, obnubilada. Glasgow 11.":`Somnolienta pero orientable. Glasgow ${S.v.gcs}.`,piel:()=>"Mucosas húmedas, sin edemas: euvolemia.",
+  cuello:()=>"Yugulares normales.",torax:()=>"Murmullo disminuido en el vértice derecho.",abd:()=>"Sin hallazgos."},
+ quote:S=>S.v.gcs<=11?["Llevaba días con dolor de cabeza y náuseas. Hoy convulsionó en la sala de espera.","su esposo"]:["Me duele la cabeza, pero ya estoy mejor.",""],
+ chips:S=>[S.v.gcs<=11?["Posictal","b"]:["Alerta"],["Euvolémica"],["Tabaquismo 40 p/a"]],
+ skin:()=>"normal",
+},
+];
+SC.forEach((s,i)=>s.num=i+1);
+const CATS=["Todos",...new Set(SC.map(s=>s.cat))];
+
+/* ---------- estado ---------- */
+let mode="study", S=null, tab="ecg", examSel=null, evoVar=null, lastReal=performance.now();
+
+function newState(sc){
+  const v={...sc.init};
+  const st={sc,t:0,acc:0,v,v0:{...v},fx:[],inf:{},given:{},cnt:{},lastAt:{},log:[],hist:[],labs:[],glucap:null,iv:false,o2:false,o2b:0,flags:{},events:{},over:null,goalAt:null,dx:"",help:0,started:true,paused:false,stepAt:{},reviewSaved:null};
+  (sc.pre||[]).forEach(k=>st.events[k]=true);
+  st.labs.push({t:0,v:{...v}});
+  st.hist.push({t:0,...v});
+  log(st,"sys","Inicio del escenario. Monitor conectado; paciente pendiente de evaluación.");
+  return st;
+}
+function log(st,kind,text,r,m){ st.log.push({t:st.t,kind,text,r,m}); }
+function once(st,key,r,text){ if(st.events[key]) return; st.events[key]=true; log(st,"event",text,r); toast(r==="bad"?"Alerta":"Aviso",text,r); }
+function fail(st,text){ if(st.over) return; st.over={ok:false,text}; st.paused=true; log(st,"event","Complicación: "+text,"bad"); toast("Complicación",text,"bad"); setTimeout(openReview,900); }
+
+function step(){
+  const st=S, v=st.v, sc=st.sc, d={};
+  const add=(k,x)=>{ if(v[k]==null) return; d[k]=(d[k]||0)+x; };
+  const dr=sc.drift?sc.drift(st):{}; for(const k in dr) add(k,dr[k]);
+  for(const id in st.inf){ const r=st.inf[id](st); for(const k in r) add(k,r[k]); }
+  st.fx=st.fx.filter(e=>{ if(e.delay>0){e.delay--; return true;} add(e.v,e.rate); return --e.left>0; });
+  /* oxígeno: aporte continuo (hasta +5 % de SpO₂, máx. 99 %) que sube o decae 0,5 %/min al poner o retirar la cánula */
+  if(v.spo2!=null){
+    const b=st.o2b||0, base=v.spo2-b;
+    const tgt=st.o2?Math.min(5,Math.max(0,99-base)):0;
+    const nb=b+clamp(tgt-b,-0.5,0.5);
+    add("spo2",nb-b); st.o2b=nb;
+  }
+  for(const k in d) v[k]+=d[k];
+  if(sc.post) sc.post(st,d);
+  for(const k in v){ const L=(sc.lim&&sc.lim[k])||LIM[k]; if(L) v[k]=clamp(v[k],L[0],L[1]); }
+  st.t++;
+  if(st.t%5===0){ st.hist.push({t:st.t,...v}); if(st.hist.length>2000) st.hist.splice(1,1); }
+  genericChecks(st); if(sc.checks) sc.checks(st);
+  if(!st.over&&st.goalAt==null&&sc.goal(st)){ st.goalAt=st.t; log(st,"event","Objetivo alcanzado: "+sc.goalText,"good"); toast("Objetivo alcanzado",sc.goalText,"good"); }
+}
+function genericChecks(st){
+  const v=st.v;
+  if(v.glu!=null){
+    if(v.glu>=80) delete st.events.g54; /* rearma la alerta para detectar recurrencias */
+    if(v.glu<54) once(st,"g54","bad","Hipoglucemia (<54 mg/dL). Si hay insulina en curso, agrega dextrosa.");
+    if(v.glu<25) fail(st,"Hipoglucemia grave con convulsión.");
+  }
+  if(v.k!=null){ if(v.k<3) once(st,"k3","bad","K⁺ <3 mEq/L: aparecen ondas U en el monitor."); if(v.k<2.5) fail(st,"Arritmia ventricular por hipopotasemia grave."); if(v.k>6.8) fail(st,"Arritmia por hiperpotasemia grave."); }
+  if(v.pas<60) fail(st,"Shock refractario.");
+  if(v.spo2<78) fail(st,"Hipoxemia grave con paro respiratorio.");
+  if(v.temp>41.6) fail(st,"Hipertermia extrema con falla multiorgánica.");
+  if(v.fc>195) fail(st,"Taquiarritmia con colapso hemodinámico.");
+  if(v.pas>250) fail(st,"Emergencia hipertensiva con hemorragia cerebral.");
+}
+
+function startClock(){ if(!S.started){ S.started=true; S.paused=false; lastReal=performance.now(); renderPlay(); } }
+
+function judge(id){
+  const j=S.sc.J[id]; let r=typeof j==="function"?j(S):j;
+  if(r) return r;
+  const v=S.v;
+  if(id.startsWith("ins")&&v.glu!=null&&v.glu<120) return bad("Glucosa normal o baja: la insulina no está indicada.");
+  if((id==="d50"||id==="d10"||id==="glucagon")&&v.glu>200) return bad("Hay hiperglucemia: el aporte de glucosa no tiene sentido.");
+  if(id==="intubacion") return bad("No hay indicación de vía aérea avanzada.");
+  if(id==="interconsulta"||id==="uci") return okk("Registrado.");
+  if(id==="oxigeno") return v.spo2<94?good("Oxígeno para SpO₂ >94 %."):neu("Saturación normal: no es necesario.");
+  return neu("No forma parte del manejo de este cuadro.");
+}
+
+function give(kind,id){
+  if(S.over){ toast("Escenario terminado","Reinicia o revisa la sesión.","sys"); return; }
+  const d=kind==="drug"?DRUG[id]:kind==="sup"?SUPP[id]:{n:"Oxígeno por cánula",dose:"3 L/min"};
+  const route=d.route||"iv";
+  if(kind==="drug"&&route==="iv"&&!S.iv){ toast("Sin acceso IV","Coloca una vía antes de administrar fármacos intravenosos.","bad"); return; }
+  if(d.inf&&S.inf[id]){ toast("Ya está en curso",d.n+" ya se está infundiendo.","sys"); return; }
+  const j=judge(id);
+  if(kind==="drug"&&d.inf){
+    if(d.slot) for(const o in S.inf){ if(o!==id&&DRUG[o]&&DRUG[o].slot===d.slot){ delete S.inf[o]; log(S,"action","Suspendida: "+DRUG[o].n+" ("+DRUG[o].dose+"), reemplazada","neutral",""); } }
+    S.inf[id]=j.inf||d.inf;
+  }
+  const fx=j.fx||(d.fx?d.fx(S):[]);
+  fx.forEach(e=>S.fx.push({...e}));
+  if(S.given[id]==null) S.given[id]=S.t;
+  S.cnt[id]=(S.cnt[id]||0)+1; S.lastAt[id]=S.t;
+  const label=kind==="drug"?`${d.n} · ${d.dose}`:d.n;
+  log(S,"action",label,j.r,j.m);
+  if(mode==="study") toast(label,j.m,j.r); else toast(kind==="drug"?"Administrado":"Realizado",label,"sys");
+  startClock(); closeModal(); refresh(true);
+}
+function stopInf(id){ delete S.inf[id]; log(S,"action","Suspendida: "+DRUG[id].n,"neutral",""); toast("Infusión suspendida",DRUG[id].n,"sys"); refresh(true); }
+
+/* ---------- monitor ---------- */
+function rhythm(){
+  const v=S.v, sc=S.sc, o=sc.ecg?sc.ecg(S):{};
+  const k=v.k??4.2, ca=v.ca!=null?v.ca+0.8*(4-(v.alb??4)):9.5;
+  let qtc=0.42; if(ca<8.5) qtc+=(8.5-ca)*0.045; if(ca>10.5) qtc-=(ca-10.5)*0.018; if(S.sc.id==="mixedema") qtc+=0.03;
+  qtc=clamp(qtc,0.33,0.62);
+  return {fc:v.fc,af:!!o.af,lowV:!!o.lowV,tAmp:0.28+(k>5.4?(k-5.4)*0.38:0)-(k<3.5?(3.5-k)*0.13:0),peak:k>5.6,u:k<3.4?(3.4-k)*0.16:0,qtc};
+}
+function rhythmName(r){
+  if(r.af) return "Fibrilación auricular"+(r.fc>100?" con RV rápida":"");
+  const base=r.fc>100?"Taquicardia sinusal":r.fc<60?"Bradicardia sinusal":"Ritmo sinusal";
+  return base+(r.peak?" · T picudas":r.u>0.1?" · ondas U":"")+(r.lowV?" · bajo voltaje":"");
+}
+function beatVal(t,p,abs){
+  const g=(c,w,a)=>a*Math.exp(-((t-c)*(t-c))/(2*w*w));
+  const r0=0.17, rr=p.rr, qt=clamp(p.qtc*Math.sqrt(rr),0.22,0.62);
+  let y=0;
+  if(!p.af) y+=g(r0-0.13,0.022,0.12);
+  y+=g(r0-0.024,0.008,-0.1)+g(r0,0.011,1)+g(r0+0.024,0.01,-0.24);
+  y+=g(r0+qt*0.74,p.peak?0.026:0.045,p.tAmp);
+  if(p.u) y+=g(r0+qt+0.07,0.035,p.u);
+  if(p.af) y+=0.035*Math.sin(2*Math.PI*6.3*abs)+0.025*Math.sin(2*Math.PI*9.1*abs+1);
+  return y*(p.lowV?0.45:1);
+}
+function newBeat(r){ const base=60/Math.max(20,r.fc); return {...r,rr:r.af?base*(0.62+Math.random()*0.76):base}; }
+
+const mon={ecg:null,pl:null,x:0,tb:0,abs:0,beat:null,lastY:null,lastP:null,w:0,last:performance.now()};
+function setupCanvas(c){ const dpr=window.devicePixelRatio||1, w=c.clientWidth, h=c.clientHeight; c.width=Math.max(1,Math.round(w*dpr)); c.height=Math.round(h*dpr); const ctx=c.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); return {c,ctx,w,h}; }
+function initMon(){ mon.ecg=setupCanvas($("#ecgC")); mon.pl=setupCanvas($("#plC")); mon.x=0; mon.lastY=null; mon.lastP=null; }
+function css(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function monLoop(now){
+  const dt=Math.min(0.05,(now-mon.last)/1000); mon.last=now;
+  if(S&&!S.paused&&mon.ecg&&mon.ecg.w>0){
+    const E1=mon.ecg, P1=mon.pl, pxs=110, steps=Math.max(1,Math.round(dt*250));
+    const cE=css("--m-ecg"), cP=css("--m-spo2");
+    for(let i=0;i<steps;i++){
+      const h=dt/steps; mon.tb+=h; mon.abs+=h;
+      if(!mon.beat||mon.tb>=mon.beat.rr){ if(mon.beat){ mon.tb-=mon.beat.rr; beep(); } mon.beat=newBeat(rhythm()); }
+      const y=beatVal(mon.tb,mon.beat,mon.abs)+(Math.random()-0.5)*0.015;
+      const u=((mon.tb-0.32)/mon.beat.rr+1)%1;
+      const pv=(u<0.16?Math.sin(u/0.16*Math.PI/2):Math.exp(-(u-0.16)*3.2)*(1+0.1*Math.sin((u-0.16)*14)))*clamp((S.v.pas-40)/80,0.25,1);
+      const nx=mon.x+h*pxs;
+      const ey=E1.h*0.62-y*E1.h*0.42, py=P1.h*0.9-pv*P1.h*0.75;
+      [[E1,ey,"lastY",cE,1.8],[P1,py,"lastP",cP,1.6]].forEach(([C,yy,key,col,lw])=>{
+        const ctx=C.ctx; ctx.clearRect(nx,0,14,C.h);
+        if(mon[key]!=null&&nx>mon.x){ ctx.strokeStyle=col; ctx.lineWidth=lw; ctx.lineJoin="round"; ctx.beginPath(); ctx.moveTo(mon.x,mon[key]); ctx.lineTo(nx,yy); ctx.stroke(); }
+        mon[key]=yy;
+      });
+      mon.x=nx; if(mon.x>E1.w){ mon.x=0; mon.lastY=null; mon.lastP=null; }
+    }
+  }
+  requestAnimationFrame(monLoop);
+}
+
+/* ---------- render ---------- */
+const IC={
+ drop:'<svg class="ico" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg>',
+ wind:'<svg class="ico" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></svg>',
+ syr:'<svg class="ico" viewBox="0 0 24 24"><path d="m18 2 4 4M17 7l3-3M19 9l-8.7 8.7a2 2 0 0 1-1.4.6H5.7v-3.2c0-.5.2-1 .6-1.4L15 5M2 22l3.7-3.7"/></svg>',
+ flask:'<svg class="ico" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/><path d="M7.5 15h9"/></svg>',
+ eye:'<svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+ hand:'<svg class="ico" viewBox="0 0 24 24"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6M11 10V3.5a1.5 1.5 0 0 1 3 0V10M14 10V5a1.5 1.5 0 0 1 3 0v8c0 4-3 8-7 8-3 0-4.5-2-6-4.5L2.6 14a1.5 1.5 0 0 1 2.4-1.8L8 15"/></svg>',
+ neck:'<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="6" r="3.5"/><path d="M10 10v3M14 10v3M5 21c0-4 3-7 7-7s7 3 7 7"/></svg>',
+ lungs:'<svg class="ico" viewBox="0 0 24 24"><path d="M12 4v8M12 12c-1 1-3 1.5-3 1.5M12 12c1 1 3 1.5 3 1.5M9 7c-3 0-6 5-6 10 0 2 1 3 3 3 2 0 3-1 3-3V7ZM15 7c3 0 6 5 6 10 0 2-1 3-3 3-2 0-3-1-3-3V7Z"/></svg>',
+ belly:'<svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="7" ry="8"/><circle cx="12" cy="13" r="1"/></svg>',
+ ecg:'<svg class="ico" viewBox="0 0 24 24"><path d="M2 12h4l2-5 3 10 3-12 2 7h6"/></svg>',
+ chart:'<svg class="ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg>',
+ doc:'<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+ clock:'<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+ play:'<svg class="ico" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M8 5v14l11-7Z"/></svg>',
+ pause:'<svg class="ico" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>',
+ shield:'<svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z"/><path d="m9 12 2 2 4-4"/></svg>',
+ cap:'<svg class="ico" viewBox="0 0 24 24" style="width:22px;height:22px;color:var(--accent)"><path d="m2 9 10-5 10 5-10 5Z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/></svg>',
+};
+const EXAM=[["conc","Conciencia",IC.eye,[86,125]],["piel","Piel",IC.hand,[238,72]],["cuello","Cuello",IC.neck,[114,125]],["torax","Tórax",IC.lungs,[156,112]],["abd","Abdomen",IC.belly,[204,128]]];
+const SKIN={normal:"#E2AE8A",pale:"#EED7C8",flushed:"#E8957C",hyper:"#9E6744",myx:"#E8D2AC"};
+
+function patientSVG(){
+  const sc=S.sc, v=S.v, skin=SKIN[sc.skin(S)]||SKIN.normal, sweat=sc.sweat?sc.sweat(S):false;
+  const fr=clamp(Math.round(v.fr),6,40), bt=(60/fr).toFixed(2), ba=(S.sc.id==="cad"&&v.fr>24)?1.09:1.035;
+  const hair=sc.pt.hair;
+  let s=`<svg viewBox="0 0 420 250" role="img" aria-label="Paciente acostado. Toca una zona para explorar.">
+  <rect x="34" y="34" width="352" height="182" rx="16" fill="var(--bed)" stroke="var(--bed-line)"/>
+  <rect x="46" y="46" width="328" height="158" rx="12" fill="var(--sheet)" opacity=".55"/>
+  <path d="M120 26h176M120 224h176" stroke="var(--bed-line)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M140 26v-6M276 26v-6M140 224v6M276 224v6" stroke="var(--bed-line)" stroke-width="3"/>
+  <rect x="52" y="86" width="62" height="78" rx="16" fill="var(--pillow)" stroke="var(--bed-line)"/>
+  <rect x="122" y="68" width="112" height="19" rx="9.5" fill="${skin}"/>
+  <rect x="122" y="163" width="112" height="19" rx="9.5" fill="${skin}"/>
+  <circle cx="240" cy="77" r="9" fill="${skin}"/><circle cx="240" cy="173" r="9" fill="${skin}"/>
+  <g class="torso" style="--bt:${bt}s;--ba:${ba}"><rect x="112" y="86" width="118" height="78" rx="28" fill="${skin}"/>
+  <path d="M150 86h80v78h-80Z" fill="var(--gown)" opacity=".9"/><path d="M150 86c-6 26-6 52 0 78" fill="none" stroke="var(--gown)" stroke-width="3"/></g>
+  <rect x="104" y="116" width="16" height="18" rx="4" fill="${skin}"/>
+  <circle cx="86" cy="125" r="22" fill="${skin}"/>
+  <path d="M70 108c-8 8-8 26 0 34 -6-2-12-10-12-17s5-15 12-17Z" fill="${hair}"/>
+  <path d="M66 112c4-10 18-12 26-6" fill="none" stroke="${hair}" stroke-width="7" stroke-linecap="round"/>
+  <path d="M226 80c34-2 120-2 150 6v78c-30 8-116 8-150 6Z" fill="var(--sheet)" stroke="var(--bed-line)"/>
+  <path d="M260 92c30 6 80 6 104 0M262 158c30-6 80-6 104 0M300 96v58" fill="none" stroke="var(--bed-line)" opacity=".7"/>
+  <ellipse cx="368" cy="108" rx="10" ry="12" fill="var(--sheet)" stroke="var(--bed-line)"/><ellipse cx="368" cy="142" rx="10" ry="12" fill="var(--sheet)" stroke="var(--bed-line)"/>
+  <g fill="#E6EEF2" stroke="#7E97A1" stroke-width="1.2"><circle cx="160" cy="100" r="3.5"/><circle cx="160" cy="150" r="3.5"/><circle cx="214" cy="104" r="3.5"/></g>
+  <path d="M160 100c40-60 150-70 226-62M214 104c40-50 120-60 172-52" fill="none" stroke="#7E97A1" stroke-width="1" opacity=".7"/>`;
+  if(sweat) s+=`<g fill="#9CC8E8" opacity=".9"><ellipse cx="80" cy="112" rx="2" ry="3"/><ellipse cx="92" cy="110" rx="2" ry="3"/><ellipse cx="170" cy="130" rx="2" ry="3"/><ellipse cx="196" cy="96" rx="2" ry="3"/></g>`;
+  if(S.o2||S.flags.intub) s+=S.flags.intub?`<path d="M72 128 40 140 24 150" fill="none" stroke="#4CC9F0" stroke-width="4" stroke-linecap="round"/>`:`<path d="M72 124c-6 10 4 22 20 20 8-1 12-8 10-18" fill="none" stroke="#4CC9F0" stroke-width="2"/><path d="M100 128c20 10 20 40 0 70" fill="none" stroke="#4CC9F0" stroke-width="2"/>`;
+  if(S.iv) s+=`<rect x="214" y="166" width="12" height="9" rx="2" fill="#FFFFFF" stroke="#7E97A1"/><path d="M220 175c0 20 30 40 90 46" fill="none" stroke="var(--accent)" stroke-width="1.6"/>`;
+  EXAM.forEach(([k,l,,[x,y]])=>{ s+=`<g class="hot${examSel===k?" sel":""}" data-ex="${k}" role="button" tabindex="0" aria-label="Explorar ${l}"><circle class="ring" cx="${x}" cy="${y}" r="6"/><circle class="core" cx="${x}" cy="${y}" r="5"/></g>`; });
+  return s+"</svg>";
+}
+
+function statusOf(){ if(S.over&&S.over.fin) return ["Finalizado",S.goalAt!=null?"ok":""]; if(S.over&&!S.over.ok) return ["Complicación","bad"]; if(S.goalAt!=null) return ["Estabilizado","ok"]; if(S.log.some(l=>l.kind==="action")) return ["En tratamiento","tx"]; return ["Inicial",""]; }
+
+function renderCaseList(){
+  const cat=$("#catFilter").value||"Todos";
+  const list=SC.filter(s=>cat==="Todos"||s.cat===cat);
+  $("#caseCount").textContent=list.length;
+  $("#caseList").innerHTML=list.map(s=>{const b=best[bestKey(s.id)]; return `<li><button type="button" data-case="${s.id}" aria-current="${S.sc===s}"><span class="n">${String(s.num).padStart(2,"0")}</span><span>${esc(mode==="study"?s.dx:s.title)}</span>${b?`<span class="best ${b.best>=70?"":b.best>=45?"mid":"low"}" title="Mejor puntaje en ${mode==="study"?"estudio":"simulación"} · ${b.n} intento${b.n>1?"s":""}">${b.best}</span>`:`<span class="dot${done.has(s.id)&&S.sc!==s?" done":""}"></span>`}</button></li>`;}).join("");
+  $("#mPick").innerHTML=SC.map(s=>`<option value="${s.id}" ${S.sc===s?"selected":""}>${String(s.num).padStart(2,"0")} · ${esc(mode==="study"?s.dx:s.title)}</option>`).join("");
+}
+const done=new Set();
+/* récords separados por modo: "study:cad", "sim:cad" */
+const BEST_KEY="endolab-best-v2";
+const bestKey=id=>mode+":"+id;
+let best={}; try{ best=JSON.parse(localStorage.getItem(BEST_KEY)||"{}"); }catch(e){}
+const saveBest=(key,score,ok)=>{ const b=best[key]||{best:0,n:0}; b.best=Math.max(b.best,score); b.last=score; b.n=(b.n||0)+1; if(ok) b.ok=true; best[key]=b; try{ localStorage.setItem(BEST_KEY,JSON.stringify(best)); }catch(e){} };
+
+function renderStatic(){
+  const sc=S.sc;
+  $("#cEyebrow").innerHTML=`Escenario ${String(sc.num).padStart(2,"0")} <span style="color:var(--faint);margin:0 8px">/</span> ${esc(sc.cat)}`;
+  $("#cTitle").textContent=sc.title;
+  $("#hx").innerHTML=`<span class="ic">${IC.doc}</span><div><p class="eyebrow">Historia inicial</p><p>${esc(sc.hx)}</p><button class="linkbtn" type="button" id="hxBtn">Ver historia clínica <svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px"><path d="m9 6 6 6-6 6"/></svg></button></div>`;
+  $("#hxBtn").onclick=()=>openModal("Historia clínica",`${sc.pt.n} · ${sc.pt.age} años · ${sc.pt.kg} kg`,`<div class="hxlist">${sc.hxFull.map(([a,b])=>`<div><b>${esc(a)}</b>${esc(b)}</div>`).join("")}</div>`);
+  $("#examBar").innerHTML=EXAM.map(([k,l,ic])=>`<button type="button" data-ex="${k}" aria-pressed="${examSel===k}">${ic}${l}</button>`).join("");
+  renderRouteCard(true);
+  renderTabsHead(); renderTab();
+  renderCaseList();
+}
+
+function renderRouteCard(force){
+  const el=$("#routeCard");
+  if(mode==="sim"){
+    if(!force&&el.dataset.mode==="sim") return;
+    el.dataset.mode="sim";
+    const opts=SC.map(s=>s.dx).sort((a,b)=>a.localeCompare(b,"es"));
+    el.innerHTML=`<div class="crit">${IC.cap}<h3>Tu criterio, en acción.</h3><p>Explora, interpreta y trata. Las explicaciones se muestran al finalizar.</p><label for="dxSel">Tu diagnóstico</label><select id="dxSel"><option value="">Seleccionar…</option>${opts.map(o=>`<option ${S.dx===o?"selected":""}>${esc(o)}</option>`).join("")}</select><p class="note">El modo simulación reinicia el caso y oculta las ayudas diagnósticas.</p></div>`;
+    $("#dxSel").onchange=e=>{ if(S.over){ e.target.value=S.dx; toast("Escenario terminado","El diagnóstico ya no puede cambiarse.","sys"); return; } S.dx=e.target.value; if(S.dx){ log(S,"action","Diagnóstico propuesto: "+S.dx,"neutral",""); startClock(); } };
+    return;
+  }
+  el.dataset.mode="study";
+  const steps=S.sc.steps; let cur=steps.findIndex((st,i)=>S.stepAt[i]==null&&!st.done(S));
+  const html=`<div class="rc-h"><svg class="ico" viewBox="0 0 24 24"><path d="M3 5.5C5.5 4 9 4 12 6c3-2 6.5-2 9-.5V19c-2.5-1.5-6-1.5-9 .5-3-2-6.5-2-9-.5Z"/><path d="M12 6v13.5"/></svg><h3>Ruta de manejo</h3><span class="tag">Estudio</span></div>
+   <p class="route-intro">Decide a partir de la clínica y del laboratorio.</p>
+   <ol class="route">${steps.map((st,i)=>{const d=S.stepAt[i]!=null; return `<li class="${d?"done":i===cur?"cur":""}"><span class="num">${d?"✓":i+1}</span><div><h4>${esc(st.t)}</h4><p>${esc(st.d)}</p><div class="ref">${esc(st.ref)}</div>${d?`<div class="tm">Hecho a T+${hm(S.stepAt[i])}</div>`:i===cur?`<div class="nx">Siguiente paso</div>`:""}</div></li>`;}).join("")}</ol>
+   <div class="src">${IC.shield}Referencias orientativas para estudio.</div>`;
+  setHTML(el,html);
+}
+
+function renderTabsHead(){
+  const T=[["ecg","ECG",IC.ecg],["labs","Laboratorio",IC.flask],["evo","Evolución",IC.chart],["hist","Historia",IC.doc],["log","Eventos",IC.clock]];
+  $("#tabsH").innerHTML=T.map(([k,l,ic])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tab===k}">${ic}${l}</button>`).join("");
+}
+
+function ecgReading(){
+  const v=S.v, r=rhythm(), p=[];
+  p.push(r.af?`Fibrilación auricular con respuesta ventricular ${r.fc>100?"rápida":"controlada"} (${Math.round(r.fc)} lpm): RR irregular, sin ondas P.`:`${r.fc>100?"Taquicardia sinusal":r.fc<60?"Bradicardia sinusal":"Ritmo sinusal"} a ${Math.round(r.fc)} lpm.`);
+  if(r.peak) p.push(`Ondas T altas, estrechas y picudas: hiperpotasemia (K⁺ ${fmt(v.k,1)}).`);
+  if(r.u>0.1) p.push(`T aplanadas con ondas U: hipopotasemia (K⁺ ${fmt(v.k,1)}).`);
+  if(v.ca!=null){const c=v.ca+0.8*(4-v.alb); if(c<8.5) p.push("QT prolongado a expensas del segmento ST: hipocalcemia."); if(c>11) p.push("QT acortado: hipercalcemia.");}
+  if(r.lowV) p.push("Bajo voltaje difuso: sugiere mixedema o derrame pericárdico.");
+  if(p.length===1) p.push("Sin alteraciones relevantes de la repolarización.");
+  return p.join(" ");
+}
+
+function drawStrip(){
+  const c=$("#stripC"); if(!c) return;
+  const W=1000,H=180,dpr=window.devicePixelRatio||1; c.width=W*dpr; c.height=H*dpr; c.style.width=W+"px";
+  const ctx=c.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=css("--ecg-paper"); ctx.fillRect(0,0,W,H);
+  ctx.lineWidth=1;
+  for(let x=0;x<=W;x+=4){ ctx.strokeStyle=x%20===0?css("--ecg-grid"):css("--ecg-grid2"); ctx.beginPath(); ctx.moveTo(x+.5,0); ctx.lineTo(x+.5,H); ctx.stroke(); }
+  for(let y=0;y<=H;y+=4){ ctx.strokeStyle=y%20===0?css("--ecg-grid"):css("--ecg-grid2"); ctx.beginPath(); ctx.moveTo(0,y+.5); ctx.lineTo(W,y+.5); ctx.stroke(); }
+  const base=110, g=40; ctx.strokeStyle=css("--ecg-ink"); ctx.lineWidth=1.4; ctx.beginPath();
+  ctx.moveTo(4,base); ctx.lineTo(8,base); ctx.lineTo(8,base-g); ctx.lineTo(28,base-g); ctx.lineTo(28,base); ctx.lineTo(36,base);
+  const r=rhythm(); let b=newBeat(r), tb=0.4, abs=0;
+  for(let x=36;x<=W;x+=0.5){ const dt=0.5/100; tb+=dt; abs+=dt; if(tb>=b.rr){tb-=b.rr;b=newBeat(r);} ctx.lineTo(x,base-beatVal(tb,b,abs)*g); }
+  ctx.stroke();
+  ctx.fillStyle=css("--ecg-ink"); ctx.font="600 12px "+css("--f-ui"); ctx.fillText("II",42,20);
+}
+
+function renderTab(){
+  const el=$("#tabB"), v=S.v, sc=S.sc;
+  if(tab==="ecg"){
+    const r=rhythm(), rr=60/r.fc, qt=clamp(r.qtc*Math.sqrt(rr),0.22,0.62);
+    el.innerHTML=`<div class="tab-top"><div><h3>Electrocardiograma</h3><p>DII largo · 25 mm/s · 10 mm/mV · trazado del ritmo actual</p></div><button class="btn" type="button" id="stripRe">Actualizar trazado</button></div>
+     <div class="strip"><canvas id="stripC"></canvas></div>
+     <div class="intervals"><span>FC ${Math.round(r.fc)} lpm</span><span>PR ${r.af?"—":"160 ms"}</span><span>QRS 90 ms</span><span>QT ${Math.round(qt*1000)} ms</span><span>QTc ${Math.round(r.qtc*1000)} ms</span></div>
+     ${mode==="study"?`<div class="guided"><p class="eyebrow">Lectura guiada</p><p>${esc(ecgReading())}</p></div>`:`<div class="guided"><p class="eyebrow">Interpretación</p><p class="muted" style="color:var(--muted)">En modo simulación la lectura se revela al finalizar.</p></div>`}`;
+    drawStrip(); $("#stripRe").onclick=()=>{renderTab();};
+  } else if(tab==="labs"){
+    const L0=S.labs[0], L1=S.labs[S.labs.length-1];
+    const cell=(snap,k)=>{ if(sc.delay&&sc.delay[k]&&S.t<sc.delay[k]) return `<span class="pend">Pendiente</span>`; const x=labVal(k,snap.v), f=labFlag(k,x); let tr=""; if(snap!==L0&&S.labs.length>1){ const x0=labVal(k,L0.v), dd=x-x0, eps=Math.max(Math.abs(x0)*0.02,Math.pow(10,-LAB[k].d)); if(Math.abs(dd)>=eps) tr=`<span class="trendar">${dd>0?"↑":"↓"} ${fmt(Math.abs(dd),LAB[k].d)}</span>`; } return `${fmt(x,LAB[k].d)}${f&&mode==="study"?`<span class="flag ${f}">${f}</span>`:""}${tr}`; };
+    el.innerHTML=`<div class="tab-top"><div><h3>Laboratorio</h3><p>${S.labs.length} muestra${S.labs.length>1?"s":""} · última a T+${hm(L1.t)}${sc.delay?" · algunos resultados tardan horas":""}</p></div><button class="btn pri" type="button" id="labReq">Pedir laboratorio</button></div>
+     <div class="tbl-wrap"><table class="labt"><thead><tr><th>Analito</th><th>Ingreso</th><th>Última (T+${hm(L1.t)})</th><th>Unidad</th><th>Referencia</th></tr></thead><tbody>
+     ${sc.labs.map(k=>`<tr><td>${esc(LAB[k].l)}</td><td class="v">${cell(L0,k)}</td><td class="v">${cell(L1,k)}</td><td class="ref">${esc(LAB[k].u)}</td><td class="ref">${esc(labRef(k))}</td></tr>`).join("")}
+     </tbody></table></div>`;
+    $("#labReq").onclick=reqLabs;
+  } else if(tab==="evo"){
+    const keys=["glu","k","na","ph","hco3","cet","ca","mg","t4l","fc","pas","spo2","temp","pco2","gcs"].filter(k=>v[k]!=null);
+    if(!evoVar||!keys.includes(evoVar)) evoVar=keys[0];
+    const names={fc:"Frecuencia cardíaca",pas:"PA sistólica",spo2:"SpO₂",temp:"Temperatura",pco2:"pCO₂",gcs:"Glasgow"};
+    el.innerHTML=`<div class="tab-top"><div><h3>Evolución</h3><p>Valores reales de la simulación cada 5 min · las marcas son tus intervenciones</p></div><select class="evo-sel" id="evoSel" aria-label="Variable">${keys.map(k=>`<option value="${k}" ${k===evoVar?"selected":""}>${esc(names[k]||LAB[k].l)}</option>`).join("")}</select></div><div id="evoChart"></div>`;
+    $("#evoSel").onchange=e=>{evoVar=e.target.value; drawEvo();};
+    drawEvo();
+  } else if(tab==="hist"){
+    el.innerHTML=`<div class="hxlist">${sc.hxFull.map(([a,b])=>`<div><b>${esc(a)}</b>${esc(b)}</div>`).join("")}<div><b>Exploración</b>${EXAM.map(([k,l])=>`<p style="margin-top:4px"><strong>${l}:</strong> ${esc(sc.exam[k](S))}</p>`).join("")}</div></div>`;
+  } else {
+    el.innerHTML=`<ol class="log">${S.log.slice().reverse().map(l=>`<li><time>T+${hm(l.t)}</time><span class="d ${l.kind==="sys"?"sys":mode==="study"||l.kind==="event"?(l.r||"neutral"):"neutral"}"></span><div>${esc(l.text)}${mode==="study"&&l.m?`<small>${esc(l.m)}</small>`:""}</div></li>`).join("")}</ol>`;
+  }
+}
+
+function drawEvo(){
+  const host=$("#evoChart"); if(!host) return;
+  const k=evoVar, data=S.hist.concat([{t:S.t,...S.v}]);
+  const W=720,H=260,L=48,R=16,T=14,B=34,pw=W-L-R,ph=H-T-B;
+  const vals=data.map(d=>d[k]); const ref=LAB[k]||{lo:{fc:60,pas:90,spo2:94,temp:36,gcs:15}[k],hi:{fc:100,pas:140,spo2:100,temp:37.5,gcs:15}[k]};
+  let lo=Math.min(...vals,ref.lo??Infinity), hi=Math.max(...vals,ref.hi??-Infinity); if(!Number.isFinite(lo)) lo=Math.min(...vals); if(!Number.isFinite(hi)) hi=Math.max(...vals);
+  const pad=(hi-lo)*0.1||1; lo-=pad; hi+=pad;
+  const tmax=Math.max(60,S.t); const X=t=>L+t/tmax*pw, Y=x=>T+ph-(x-lo)/(hi-lo)*ph;
+  const dec=(LAB[k]&&LAB[k].d)||(k==="temp"?1:0);
+  let s=`<svg class="evo-c" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución de ${k}">`;
+  if(ref.lo!=null&&ref.hi!=null&&ref.hi>ref.lo) s+=`<rect x="${L}" y="${Y(ref.hi)}" width="${pw}" height="${Math.max(0,Y(ref.lo)-Y(ref.hi))}" fill="var(--good-soft)"/>`;
+  for(let i=0;i<=4;i++){const yv=lo+(hi-lo)*i/4; s+=`<line x1="${L}" x2="${W-R}" y1="${Y(yv)}" y2="${Y(yv)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(yv)+4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${fmt(yv,dec)}</text>`;}
+  const step=tmax<=120?30:tmax<=360?60:tmax<=1440?240:720;
+  for(let t=0;t<=tmax;t+=step) s+=`<text x="${X(t)}" y="${H-12}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${hm(t)}</text>`;
+  S.log.filter(l=>l.kind==="action").forEach(l=>{ s+=`<line x1="${X(l.t)}" x2="${X(l.t)}" y1="${T}" y2="${T+ph}" stroke="var(--accent)" stroke-dasharray="2 4" opacity=".5"><title>${esc(l.text)}</title></line>`; });
+  s+=`<path d="${data.map((d,i)=>(i?"L":"M")+X(d.t).toFixed(1)+" "+Y(d[k]).toFixed(1)).join("")}" fill="none" stroke="var(--info)" stroke-width="2.2" stroke-linejoin="round"/>`;
+  const last=data[data.length-1]; s+=`<circle cx="${X(last.t)}" cy="${Y(last[k])}" r="4.5" fill="var(--info)"/><text x="${Math.min(X(last.t),W-R-4)}" y="${Y(last[k])-10}" text-anchor="end" font-size="12" font-weight="700" fill="var(--ink)">${fmt(last[k],dec)}</text>`;
+  host.innerHTML=s+"</svg>";
+}
+
+function renderBedside(){
+  const v=S.v,v0=S.v0,sc=S.sc;
+  const tr=(lb,a,b,u,d=0)=>{const cls=b>a*1.03?"up":b<a*0.97?"dn":"";return `<span>${lb}<b>${fmt(a,d)}</b><span class="ar">→</span><b class="${cls}">${fmt(b,d)}</b>${u}</span>`;};
+  const [q,who]=sc.quote(S);
+  const chips=sc.chips(S).filter(Boolean);
+  const html=`<p class="eyebrow">Paciente · estado actual</p><h3>Valoración a pie de cama</h3>
+   <div class="trend">${tr("FC",v0.fc,v.fc,"lpm")}${tr("PA sistólica",v0.pas,v.pas,"mmHg")}${tr("Respiración",v0.fr,v.fr,"/min")}${v.gcs!=null?tr("Glasgow",v0.gcs,Math.round(v.gcs),""):tr("Temp.",v0.temp,v.temp,"°C",1)}</div>
+   <p class="quote">«${esc(q)}»${who?` <small>— ${esc(who)}</small>`:""}</p>
+   <div class="chips">${chips.map(([t,c])=>`<span class="chip ${c||""}">${esc(t)}</span>`).join("")}</div>`;
+  setHTML($("#bedside"),html);
+  $("#bedside").style.borderLeftColor=S.over&&!S.over.ok?"var(--bad)":S.goalAt!=null?"var(--good)":"var(--line)";
+}
+
+function renderActs(){
+  const html=[
+   `<button class="act${S.iv?" on":""}" type="button" data-act="iv">${IC.syr}${S.iv?"Acceso IV · 18 G":"Acceso IV"}</button>`,
+   `<button class="act${S.o2?" on":""}" type="button" data-act="o2">${IC.wind}${S.o2?"Oxígeno 3 L/min":"Oxígeno"}</button>`,
+   `<button class="act" type="button" data-act="glu">${IC.drop}Glucemia capilar</button>`,
+   `<button class="act" type="button" data-act="labs">${IC.flask}Pedir laboratorio</button>`].join("");
+  setHTML($("#acts"),html);
+}
+
+let snd=false, actx=null, lastAlarm=0;
+function tone(f,t0,dur,vol,type){ const o=actx.createOscillator(), g=actx.createGain(); o.type=type||"sine"; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+0.012); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur); o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0+dur+0.02); }
+function beep(){ if(!snd||!actx||!S) return; try{ tone(clamp(300+(S.v.spo2-70)*12,300,700),actx.currentTime,0.11,0.08); }catch(e){} }
+function alarmCheck(){ if(!snd||!actx||!S||S.paused) return; const v=S.v, crit=v.fc>150||v.fc<45||v.spo2<90||v.pas<80||v.pas>200; const now=performance.now(); if(crit&&now-lastAlarm>2500){ lastAlarm=now; const t=actx.currentTime; try{ [0,0.18,0.36].forEach(d=>tone(880,t+d,0.14,0.06,"square")); }catch(e){} } }
+function renderMonitor(){
+  const v=S.v, j=n=>n+(S.paused?0:Math.round((Math.random()-0.5)*2));
+  $("#vFc").textContent=Math.round(j(v.fc));
+  $("#vSp").textContent=Math.round(v.spo2);
+  $("#vPa").textContent=`${Math.round(v.pas)}/${Math.round(v.pad)}`;
+  $("#vPam").textContent=`PAM ${Math.round((v.pas+2*v.pad)/3)}`;
+  $("#vFr").textContent=Math.round(v.fr);
+  $("#vT").textContent=fmt(v.temp,1);
+  $("#vG").textContent=S.glucap?S.glucap.v:"—";
+  $("#vG").title=S.glucap?`Medida a T+${hm(S.glucap.t)}`:"Sin medir";
+  $("#vFc").classList.toggle("alarm",v.fc>150||v.fc<45);
+  $("#vSp").classList.toggle("alarm",v.spo2<90);
+  $("#vPa").classList.toggle("alarm",v.pas<80||v.pas>200);
+  alarmCheck();
+  $("#rhythmName").textContent=mode==="study"?rhythmName(rhythm()):"";
+  $("#monL").textContent=v.pas<60?"• Pulso débil":"• Pulso presente";
+  $("#monR").textContent=[S.iv?"Acceso IV 18 G":"Sin acceso IV",S.flags.intub?"Ventilación mecánica":S.o2?"O₂ 3 L/min":""].filter(Boolean).join(" · ");
+  const perf=v.pas<90||v.fc>135||v.spo2<90;
+  const p=$("#perf"); p.textContent=perf?"Hipoperfusión":"Perfusión conservada"; p.classList.toggle("low",perf);
+}
+
+function renderRail(){
+  const ids=Object.keys(S.inf);
+  $("#infCard").hidden=!ids.length;
+  setHTML($("#infList"),ids.map(id=>`<li><i></i><span>${esc(DRUG[id].n)}<small>${esc(DRUG[id].dose)} · desde T+${hm(S.lastAt[id]??S.given[id]??0)}</small></span><button type="button" data-stop="${id}">Suspender</button></li>`).join(""));
+  if(mode==="study") renderRouteCard();
+  const l=S.log[S.log.length-1];
+  setHTML($("#lastEv"),`<div class="row"><span><span class="d ${l.kind==="sys"?"sys":mode==="study"||l.kind==="event"?(l.r||"neutral"):"neutral"}" style="width:7px;height:7px;border-radius:50%;display:inline-block"></span>Último evento</span><time>T+${hm(l.t)}</time></div><p>${esc(l.text)}</p>`);
+}
+
+function renderPlay(){
+  const b=$("#playBtn");
+  const idle=!S.started;
+  b.classList.toggle("idle",idle);
+  setHTML(b,(idle||S.paused)?IC.play:IC.pause);
+  b.setAttribute("aria-label",idle?"Iniciar reloj":S.paused?"Reanudar":"Pausar");
+  b.title=idle?"El reloj empieza con tu primera acción":"";
+}
+
+/* marca los pasos cumplidos; los marcados rev:true se desmarcan si una acción posterior viola la regla */
+function updateSteps(){
+  S.sc.steps.forEach((s,i)=>{ const ok=s.done(S); if(S.stepAt[i]==null){ if(ok) S.stepAt[i]=S.t; } else if(s.rev&&!ok) delete S.stepAt[i]; });
+}
+
+let lastRefresh=0, lastTabRefresh=0;
+function refresh(force){
+  const now=performance.now(); if(!force&&now-lastRefresh<250) return; lastRefresh=now;
+  $("#clock").textContent=hms((S.t+S.acc)*60);
+  const [st,cls]=statusOf();
+  setHTML($("#cMeta"),`<span>${esc(S.sc.pt.n)}</span><span class="sep">·</span><span>${S.sc.pt.age} años</span><span class="sep">·</span><span>${S.sc.pt.kg} kg</span><span class="status ${cls}">${st}</span>`);
+  updateSteps();
+  renderMonitor(); renderBedside(); renderActs(); renderRail(); renderPlay();
+  setHTML($("#figure"),patientSVG());
+  setHTML($("#examOut"),examSel?`<b>${EXAM.find(e=>e[0]===examSel)[1]}:</b> ${esc(S.sc.exam[examSel](S))}`:`<span style="color:var(--muted)">Toca una zona del paciente o un botón para explorarlo.</span>`);
+  if(force||now-lastTabRefresh>2000){ lastTabRefresh=now; if(tab==="evo") drawEvo(); else if(tab==="log"||tab==="hist") renderTab(); else if(tab==="ecg"&&!S.paused&&force!==true) renderTab(); }
+}
+
+/* ---------- acciones ---------- */
+function reqLabs(){ if(S.over){ toast("Escenario terminado","Reinicia o revisa la sesión.","sys"); return; } S.labs.push({t:S.t,v:{...S.v}}); log(S,"action","Laboratorio solicitado","neutral",""); toast("Resultados disponibles",`Muestra de T+${hm(S.t)}. Revisa la pestaña Laboratorio.`,"sys"); startClock(); tab="labs"; renderTabsHead(); renderTab(); refresh(true); }
+function quickAct(a){
+  if(S.over){ toast("Escenario terminado","Reinicia o revisa la sesión.","sys"); return; }
+  if(a==="iv"){ if(S.iv) return; S.iv=true; log(S,"action","Acceso IV periférico 18 G","good","Necesario para fármacos y soluciones IV."); toast("Acceso IV colocado","Vía periférica 18 G permeable.","good"); }
+  else if(a==="o2"){ if(S.o2){ S.o2=false; log(S,"action","Oxígeno retirado","neutral",""); toast("Oxígeno retirado","La saturación volverá a su nivel sin aporte.","sys"); } else { S.o2=true; give("o2x","oxigeno"); return; } }
+  else if(a==="glu"){ S.glucap={t:S.t,v:Math.round(S.v.glu??95)}; log(S,"action",`Glucemia capilar: ${S.glucap.v} mg/dL`,"good","Medición rápida a pie de cama."); toast("Glucemia capilar",`${S.glucap.v} mg/dL`,"sys"); }
+  else if(a==="labs"){ reqLabs(); return; }
+  startClock(); refresh(true);
+}
+function reevaluate(){
+  const v=S.v; const t=`Reevaluación: FC ${Math.round(v.fc)}, PA ${Math.round(v.pas)}/${Math.round(v.pad)}, FR ${Math.round(v.fr)}, SpO₂ ${Math.round(v.spo2)} %, T ${fmt(v.temp,1)} °C${v.gcs!=null?`, Glasgow ${Math.round(v.gcs)}`:""}.`;
+  log(S,"action",t,"neutral",""); toast("Reevaluación",t.replace("Reevaluación: ",""),"sys"); refresh(true);
+}
+function askHelp(){
+  if(S.over){ toast("Escenario terminado","Reinicia o revisa la sesión.","sys"); return; }
+  const i=S.sc.steps.findIndex((s,k)=>S.stepAt[k]==null&&!s.done(S));
+  S.help++;
+  if(i<0){ toast("Ruta completa","Revisa la evolución y finaliza la sesión.","sys"); return; }
+  const s=S.sc.steps[i]; log(S,"action","Ayuda solicitada","neutral","");
+  toast(mode==="sim"?"Pista (−4 puntos)":"Siguiente paso",`${s.t}. ${s.d}`,"sys");
+}
+
+/* ---------- modales ---------- */
+let modalRet=null;
+function openModal(title,sub,body){ modalRet=document.activeElement; $("#mTitle").textContent=title; $("#mSub").textContent=sub||""; $("#mBody").innerHTML=body; $("#modal").hidden=false; setTimeout(()=>{ const f=$("#mBody input")||$("#mClose"); f&&f.focus(); },30); }
+function closeModal(){ if($("#modal").hidden) return; $("#modal").hidden=true; modalRet&&modalRet.focus&&modalRet.focus(); }
+function drugModal(){
+  const groups=[...new Set(DRUGS.map(d=>d.g))];
+  const item=d=>`<button class="ditem${S.inf[d.id]?" run":""}" type="button" data-give="${d.id}" data-q="${esc((d.n+" "+d.dose+" "+d.g).toLowerCase())}"><span><b>${esc(d.n)}</b><small>${esc(d.dose)}${S.inf[d.id]?" · en curso":""}</small></span><span class="route-tag">${ROUTE[d.route]||"IV"}${d.inf?" · infusión":""}</span></button>`;
+  openModal("Administrar medicamento",S.iv?"Acceso IV disponible.":"Sin acceso IV: solo vías oral, SC o IM.",`<input class="msearch" id="dSearch" type="search" placeholder="Buscar fármaco o solución" aria-label="Buscar fármaco"><div id="dList">${groups.map(g=>`<div class="dgroup"><h4>${esc(g)}</h4>${DRUGS.filter(d=>d.g===g).map(item).join("")}</div>`).join("")}</div>`);
+  $("#dSearch").oninput=e=>{ const q=e.target.value.trim().toLowerCase(); document.querySelectorAll("#dList .ditem").forEach(b=>b.hidden=q&&!b.dataset.q.includes(q)); document.querySelectorAll("#dList .dgroup").forEach(g=>g.hidden=![...g.querySelectorAll(".ditem")].some(b=>!b.hidden)); };
+}
+function supModal(){
+  openModal("Medidas de soporte","Procedimientos, medidas físicas y disposición.",`<div>${SUP.map(d=>`<button class="ditem" type="button" data-sup="${d.id}"><span><b>${esc(d.n)}</b><small>${esc(d.d)}</small></span></button>`).join("")}</div>`);
+}
+const CRIT={cad:[[["ssn"],"Primer litro de SSN",60],[["ins_iv","ins_iv_low"],"Insulina IV",120]],ehh:[[["ssn"],"Primer litro de SSN",60]],hipo:[[["glucap"],"Glucemia capilar",10],[["d50","glucagon"],"Dextrosa IV o glucagón",15]],tormenta:[[["propranolol","esmolol"],"β-bloqueante",60],[["ptu","metimazol"],"Tionamida",60]],mixedema:[[["hidrocortisona"],"Hidrocortisona",60],[["intubacion"],"Soporte ventilatorio",60]],addison:[[["hidrocortisona"],"Hidrocortisona",30]],feo:[[["fentolamina","nicardipino"],"Control de la PA (α-bloqueo)",30]],hiperca:[[["ssn"],"Solución salina",60]],hipoca:[[["gluc_ca"],"Gluconato de calcio IV",30]],siadh:[[["ssh3"],"SSH 3 %",20]]};
+function critRows(){
+  const L=CRIT[S.sc.id]||[];
+  return L.map(([ids,n,max])=>{ const ts=ids.map(i=>i==="glucap"?(S.glucap?S.glucap.t:null):S.given[i]).filter(x=>x!=null); const t=ts.length?Math.min(...ts):null; const ok=t!=null&&t<=max;
+    return `<li><span class="m ${ok?"y":"n"}">${ok?"✓":"✗"}</span><div>${esc(n)} <span class="crit-t">· ${t==null?"no realizado":"T+"+hm(t)}</span><small>Meta: antes de T+${hm(max)}</small></div></li>`; }).join("");
+}
+function openReview(){
+  const sc=S.sc, acts=S.log.filter(l=>l.kind==="action"&&l.r);
+  updateSteps();
+  const nb=acts.filter(a=>a.r==="bad").length, nd=sc.steps.filter((s,i)=>S.stepAt[i]!=null).length;
+  const dxOk=mode==="study"||S.dx===sc.dx;
+  let score=Math.round(60*nd/sc.steps.length+(S.goalAt!=null?30:0)+(dxOk?10:0)-8*nb-(mode==="sim"?4*S.help:0));
+  if(S.over&&!S.over.ok) score=Math.min(score,40);
+  score=clamp(score,0,100);
+  if(S.goalAt!=null) done.add(sc.id);
+  /* solo cuenta como intento si hubo alguna intervención real */
+  const tried=Object.keys(S.cnt).length>0||S.iv||S.glucap!=null;
+  if(mode==="sim"){
+    /* en simulación el caso queda cerrado al revisar: no se puede volver a corregir con las respuestas a la vista */
+    if(S.reviewSaved==null&&tried){ saveBest(bestKey(sc.id),score,S.goalAt!=null); S.reviewSaved=score; }
+    if(!S.over){ S.over={ok:true,fin:true,text:"Sesión finalizada"}; S.paused=true; log(S,"sys","Sesión finalizada y revisada."); }
+  } else if(tried&&(S.reviewSaved==null||score>S.reviewSaved)){ saveBest(bestKey(sc.id),score,S.goalAt!=null); S.reviewSaved=score; }
+  const out=S.over&&!S.over.ok?["Complicación","bad",S.over.text]:S.goalAt!=null?["Logrado","ok",`${sc.goalText} (T+${hm(S.goalAt)})`]:["En curso","w","El objetivo aún no se alcanzó."];
+  const body=`<div class="rv">
+   <div class="rv-top"><div class="rv-k ${score>=70?"ok":score>=45?"w":"bad"}"><b>${score}</b><span>puntos de 100</span></div><div class="rv-k ${out[1]}"><b>${out[0]}</b><span>${esc(out[2])}</span></div><div class="rv-k"><b>${nd}/${sc.steps.length}</b><span>pasos de la ruta</span></div><div class="rv-k ${nb?"bad":"ok"}"><b>${nb}</b><span>decisiones perjudiciales</span></div></div>
+   ${mode==="sim"?`<h4>Diagnóstico</h4><ul><li><span class="m ${dxOk?"y":"n"}">${dxOk?"✓":"✗"}</span><div>${S.dx?`Propusiste: ${esc(S.dx)}`:"No propusiste diagnóstico."}<small>Correcto: ${esc(sc.dx)}</small></div></li></ul>`:""}
+   ${(CRIT[sc.id]||[]).length?`<h4>Tiempos críticos</h4><ul>${critRows()}</ul>`:""}
+   <h4>Ruta de manejo</h4><ul>${sc.steps.map((s,i)=>`<li><span class="m ${S.stepAt[i]!=null?"y":"n"}">${S.stepAt[i]!=null?"✓":"✗"}</span><div>${esc(s.t)}${S.stepAt[i]!=null?` <small style="display:inline">· T+${hm(S.stepAt[i])}</small>`:""}<small>${esc(s.d)} · ${esc(s.ref)}</small></div></li>`).join("")}</ul>
+   <h4>Tus decisiones</h4>${acts.length?`<ul>${acts.map(a=>`<li><span class="d ${a.r}" style="margin-top:7px"></span><div>T+${hm(a.t)} · ${esc(a.text)}${a.m?`<small>${esc(a.m)}</small>`:""}</div></li>`).join("")}</ul>`:`<p style="color:var(--muted)">Todavía no registraste acciones.</p>`}
+   <h4>Lectura del ECG</h4><p style="font-size:.92rem">${esc(ecgReading())}</p>
+   ${mode==="sim"?`<p style="font-size:.82rem;color:var(--muted);margin-top:14px">En simulación el caso queda cerrado tras la revisión. Reintenta para mejorar tu puntaje.</p>`:""}
+   <div class="rv-actions"><button class="btn pri" type="button" id="rvRetry">Reintentar</button><button class="btn" type="button" id="rvNext">Siguiente escenario</button><button class="btn" type="button" id="rvClose">${mode==="sim"?"Cerrar":"Seguir en el caso"}</button></div></div>`;
+  openModal("Revisión de la sesión",`${sc.title} · ${sc.dx}`,body);
+  $("#rvRetry").onclick=()=>{closeModal();load(sc.id);};
+  $("#rvNext").onclick=()=>{closeModal();load(SC[(SC.indexOf(sc)+1)%SC.length].id);};
+  $("#rvClose").onclick=closeModal;
+  renderCaseList(); refresh(true);
+}
+function infoModal(){
+  openModal("Cómo funciona EndoLab","Simulador de urgencias endocrinas para estudiar.",`<div class="info-list">
+   <p><b>Estudio</b> muestra la ruta de manejo, la lectura del ECG, los valores marcados como altos o bajos y la explicación de cada decisión.</p>
+   <p><b>Simulación</b> oculta las ayudas: propones el diagnóstico, tratas y recibes la retroalimentación completa al finalizar. Al revisar, el caso queda cerrado.</p>
+   <p>El reloj corre en <b>tiempo real</b> desde que abres el caso: el paciente empeora si no actúas. Como en la vida real, un tratamiento tarda minutos u horas en hacer efecto; puedes acelerar el tiempo o pausar arriba a la derecha.</p>
+   <p>Los fármacos IV requieren <b>acceso IV</b>. El laboratorio es una <b>muestra puntual</b>: pide uno nuevo para ver cambios. Iniciar una solución o insulina en infusión <b>reemplaza</b> a la del mismo tipo que esté en curso.</p>
+   <p>El monitor, la exploración y el laboratorio responden a lo que haces. Los modelos son simplificados y orientativos.</p>
+   <p style="color:var(--muted)">Material educativo con pacientes sintéticos. No reemplaza guías clínicas ni el juicio médico.</p></div>`);
+}
+
+/* ---------- toasts ---------- */
+function toast(title,text,r){
+  const el=document.createElement("div"); el.className="toast "+(r||"sys");
+  el.innerHTML=`<b>${esc(title)}</b>${esc(text||"")}`;
+  $("#toasts").appendChild(el);
+  while($("#toasts").children.length>3) $("#toasts").firstChild.remove();
+  setTimeout(()=>el.remove(),5200);
+}
+
+/* ---------- carga ---------- */
+function load(id){
+  const sc=SC.find(s=>s.id===id)||SC[0];
+  S=newState(sc); examSel=null; evoVar=null; mon.beat=null;
+  try{ if(location.hash!=="#"+sc.id) history.replaceState(null,"","#"+sc.id); }catch(e){}
+  renderStatic(); refresh(true); initMon();
+}
+function setMode(m){
+  if(m===mode) return; mode=m;
+  $("#mStudy").setAttribute("aria-pressed",m==="study"); $("#mSim").setAttribute("aria-pressed",m==="sim");
+  load(S.sc.id); toast(m==="sim"?"Modo simulación":"Modo estudio",m==="sim"?"Caso reiniciado sin ayudas diagnósticas.":"Caso reiniciado con ruta y explicaciones.","sys");
+}
+
+/* ---------- eventos ---------- */
+$("#catFilter").innerHTML=CATS.map(c=>`<option>${c}</option>`).join("");
+$("#catFilter").onchange=renderCaseList;
+$("#rndBtn").onclick=()=>{ const cat=$("#catFilter").value||"Todos"; let pool=SC.filter(s=>s!==S.sc&&(cat==="Todos"||s.cat===cat)); if(!pool.length) pool=SC.filter(s=>s!==S.sc); const s=pool[Math.floor(Math.random()*pool.length)]; load(s.id); toast(mode==="sim"?"Caso sorpresa":"Caso al azar",mode==="sim"?"Diagnostica sin pistas: el título no revela el cuadro.":s.dx,"sys"); };
+$("#sndBtn").onclick=e=>{ snd=!snd; e.currentTarget.setAttribute("aria-pressed",snd); if(snd){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(err){ snd=false; e.currentTarget.setAttribute("aria-pressed",false); toast("Sin audio","Este navegador no permite reproducir sonido aquí.","sys"); } } };
+$("#caseList").onclick=e=>{const b=e.target.closest("[data-case]"); if(b) load(b.dataset.case);};
+$("#mPick").onchange=e=>load(e.target.value);
+$("#mStudy").onclick=()=>setMode("study"); $("#mSim").onclick=()=>setMode("sim");
+$("#brandLink").onclick=e=>{e.preventDefault(); load(SC[0].id);};
+$("#infoBtn").onclick=infoModal;
+$("#speed").onchange=()=>{};
+$("#playBtn").onclick=()=>{ if(S.over) return; if(!S.started){ startClock(); log(S,"sys","Reloj iniciado."); } else S.paused=!S.paused; lastReal=performance.now(); refresh(true); };
+$("#resetBtn").onclick=()=>{ load(S.sc.id); toast("Escenario reiniciado","",""); };
+$("#drugBtn").onclick=drugModal; $("#supBtn").onclick=supModal;
+$("#reevalBtn").onclick=reevaluate; $("#helpBtn").onclick=askHelp;
+$("#finishBtn").onclick=openReview;
+$("#acts").onclick=e=>{const b=e.target.closest("[data-act]"); if(b) quickAct(b.dataset.act);};
+$("#infList").onclick=e=>{const b=e.target.closest("[data-stop]"); if(b) stopInf(b.dataset.stop);};
+$("#tabsH").onclick=e=>{const b=e.target.closest("[data-tab]"); if(!b) return; tab=b.dataset.tab; renderTabsHead(); renderTab();};
+const pickExam=k=>{ examSel=k; document.querySelectorAll("#examBar button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ex===k)); log(S,"action","Exploración: "+EXAM.find(x=>x[0]===k)[1].toLowerCase(),"neutral",""); refresh(true); };
+$("#examBar").onclick=e=>{const b=e.target.closest("[data-ex]"); if(b) pickExam(b.dataset.ex);};
+$("#figure").addEventListener("click",e=>{const g=e.target.closest("[data-ex]"); if(g) pickExam(g.dataset.ex);});
+$("#figure").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){const g=e.target.closest("[data-ex]"); if(g){e.preventDefault(); pickExam(g.dataset.ex);}} });
+$("#mBody").addEventListener("click",e=>{const b=e.target.closest("[data-give]"); if(b) give("drug",b.dataset.give); const s=e.target.closest("[data-sup]"); if(s) give("sup",s.dataset.sup);});
+$("#mClose").onclick=closeModal;
+$("#modal").addEventListener("click",e=>{ if(e.target.id==="modal") closeModal(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
+
+function applyTheme(t){ const r=document.documentElement; if(t==="system") r.removeAttribute("data-theme"); else r.setAttribute("data-theme",t); try{localStorage.setItem("endolab-theme",t);}catch(e){} setTimeout(()=>{ initMon(); if(tab==="ecg") drawStrip(); },30); }
+let th="system"; try{ th=localStorage.getItem("endolab-theme")||"system"; }catch(e){}
+$("#themeSel").value=th; if(th!=="system") document.documentElement.setAttribute("data-theme",th);
+$("#themeSel").onchange=e=>applyTheme(e.target.value);
+let rz; window.addEventListener("resize",()=>{clearTimeout(rz); rz=setTimeout(initMon,150);});
+
+setInterval(()=>{
+  const now=performance.now(), dt=(now-lastReal)/1000; lastReal=now;
+  if(S&&S.started&&!S.paused&&!S.over){ S.acc+=Math.min(dt,0.5)*(+$("#speed").value)/60; let n=0; while(S.acc>=1&&n<200){ S.acc-=1; step(); n++; if(S.over) break; } }
+  if(S) refresh();
+},100);
+
+/* gancho de pruebas automatizadas (no afecta al uso normal) */
+window.__endolab={get S(){return S;},step,give,quickAct,load,openReview,setMode};
+
+const h=(location.hash||"").slice(1);
+load(SC.some(s=>s.id===h)?h:SC[0].id);
+requestAnimationFrame(monLoop);
+})();
+</script>
+</body>
+</html>
